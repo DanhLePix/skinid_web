@@ -320,6 +320,102 @@ export function mapPreOrderLineVat(productId, lineNet, vatRates) {
   return { VAT: ProductVAT, VATTaxAmount: ProductVATTaxAmount };
 }
 
+/** RequestId of the preorder for an order — also the key of API 5.13 (GetPreOrderResponse). */
+export function preOrderRequestId(orderId) {
+  return `SKINID-${String(orderId || '').trim().slice(0, 16) || Date.now()}`;
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Find the S3 promotion (CTKM) whose Code equals the web voucher code.
+ * Endpoint: GET /Vision/Promotions/GetPromotionCanApplyToday (API 5.6, v1.5.2).
+ *
+ * S3 only carries a promotion onto the sales invoice / e-invoice when the preorder names
+ * the CTKM by ID (PromotionIDs) and the invoice is created from that preorder
+ * (InvoiceConfirmationCode). A voucher sent only as PromotionName/amount is a nameless
+ * discount to S3. The shop declares each web voucher as a CTKM with the same Code.
+ * Returns null when no CTKM matches or the list cannot be read.
+ */
+export async function findS3Promotion({ token, config = {}, customerId = 0, code, fetchFn = fetch }) {
+  const wanted = String(code || '').trim().toUpperCase();
+  if (!wanted) return null;
+  const baseUrl = (config?.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
+  const branchId = Number(config?.branchId || 0);
+  try {
+    const response = await fetchFn(`${baseUrl}/Vision/Promotions/GetPromotionCanApplyToday?branchId=${branchId}&customerId=${Number(customerId) || 0}`, {
+      method: 'GET',
+      headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/json' }
+    });
+    if (!response.ok) return null;
+    const data = await response.json().catch(() => null);
+    const list = Array.isArray(data?.data) ? data.data : [];
+    const match = list.find(item => String(item?.Code || '').trim().toUpperCase() === wanted);
+    const id = Number(match?.ID);
+    if (!match || !Number.isSafeInteger(id) || id <= 0) return null;
+    return {
+      id,
+      code: String(match.Code),
+      name: String(match.Name || match.Code),
+      minimum: Number(match.MinimumCanApplyDiscount) || 0
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve the S3 preorder id (YS_PreOrderID) of a preorder we created.
+ * Endpoint: GET /Vision/GetPreOrderResponse/{requestId} (API 5.13). AddNewPreOrder/v2
+ * itself answers only {code, message}; the id appears here once S3 has processed it.
+ * Returns 0 when it is not (yet) known.
+ */
+export async function fetchS3PreOrderId({ token, config = {}, requestId, fetchFn = fetch, attempts = 3, delayMs = 1500 }) {
+  const baseUrl = (config?.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt) await sleep(delayMs);
+    try {
+      const response = await fetchFn(`${baseUrl}/Vision/GetPreOrderResponse/${encodeURIComponent(requestId)}`, {
+        method: 'GET',
+        headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/json' }
+      });
+      if (!response.ok) continue;
+      const data = await response.json().catch(() => null);
+      const id = Number(data?.PreOrderId ?? data?.PreOrderID ?? 0);
+      if (data?.Status === 'Success' && Number.isSafeInteger(id) && id > 0) return id;
+      if (data?.Status === 'Error' && attempt === attempts - 1) return 0;
+    } catch {
+      // Retry: the preorder may still be queued on S3.
+    }
+  }
+  return 0;
+}
+
+/**
+ * Processing result of a sales invoice. Endpoint: GET /Vision/Order/Check/{requestId}
+ * (API 5.10). Returns the YS_InvoiceID once S3 created the invoice, otherwise 0. S3 may
+ * answer Error right after the POST while the invoice is still queued, so it is retried.
+ */
+export async function fetchS3InvoiceId({ token, config = {}, requestId, fetchFn = fetch, attempts = 3, delayMs = 1500 }) {
+  const baseUrl = (config?.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt) await sleep(delayMs);
+    try {
+      const response = await fetchFn(`${baseUrl}/Vision/Order/Check/${encodeURIComponent(requestId)}`, {
+        method: 'GET',
+        headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/json' }
+      });
+      if (!response.ok) continue;
+      const data = await response.json().catch(() => null);
+      const id = Number(data?.InvoiceId ?? 0);
+      if (data?.Status === 'Success' && Number.isSafeInteger(id) && id > 0) return id;
+    } catch {
+      // Retry below.
+    }
+  }
+  return 0;
+}
+
 /** Build the productId → tax-rate map handed to the mapping functions. */
 export function buildVatRates(catalog) {
   return catalog
@@ -327,14 +423,30 @@ export function buildVatRates(catalog) {
     : null;
 }
 
-export function mapOrderToS3Payload(order, config, customerId = 0, vatRates = null) {
+/** Promotion fields shared by the preorder and the invoice created from it. */
+function voucherPromotionFields(order, promotion) {
+  const voucherDiscount = Math.max(0, Number(order.discountAmount) || 0);
+  const voucherLabel = String(order.couponCode || '').trim();
+  const id = Number(promotion?.id || order.s3PromotionId || 0);
+  const name = String(promotion?.name || order.s3PromotionName || '').trim();
+  const minimum = Number(promotion?.minimum ?? order.s3PromotionMinimum ?? 0) || 0;
+  return {
+    PromotionName: voucherDiscount > 0 ? (name || `Voucher ${voucherLabel}`.trim()) : "",
+    PromotionAmount: voucherDiscount > 0 ? minimum : 0,
+    PromotionDiscount: voucherDiscount > 0 ? String(voucherDiscount) : "0",
+    PromotionDiscountAmount: voucherDiscount,
+    PromotionIDs: voucherDiscount > 0 && Number.isSafeInteger(id) && id > 0 ? [id] : []
+  };
+}
+
+export function mapOrderToS3Payload(order, config, customerId = 0, vatRates = null, promotion = null) {
   const isBankTransfer = order.paymentMethod === 'bank_transfer';
   const orderId = String(order.id || order.orderId || '').trim();
   const branchId = Number(config.branchId || 9099);
   const cashierId = Number(config.cashierId || 16614);
   const totals = invoiceTotals(order);
   const voucherDiscount = Math.max(0, Number(order.discountAmount) || 0);
-  const voucherLabel = String(order.couponCode || '').trim();
+  const { PromotionIDs, ...promotionFields } = voucherPromotionFields(order, promotion);
 
   const preOrderItems = (order.items || []).map((item, index) => {
     const unitPrice = Number(item.price || item.unitPrice || 0);
@@ -400,10 +512,9 @@ export function mapOrderToS3Payload(order, config, customerId = 0, vatRates = nu
       InvoiceAmount: totals.net,
       CustomerReceived: order.paymentStatus === 'paid' ? totals.net : 0,
       Notes: `[SkinID Đơn: #${orderId.slice(0, 8)}] ${order.note || ''} | ${isBankTransfer ? 'Vietcombank 1063583549' : 'COD'}`.trim(),
-      PromotionName: voucherDiscount > 0 ? `Voucher ${voucherLabel}`.trim() : "",
-      PromotionAmount: 0,
-      PromotionDiscount: voucherDiscount > 0 ? String(voucherDiscount) : "0",
-      PromotionDiscountAmount: voucherDiscount,
+      // The voucher is the S3 CTKM with the same Code when one exists (PromotionIDs below):
+      // S3 then carries it onto the invoice made from this preorder and the e-invoice.
+      ...promotionFields,
       NgayLayHang: null,
       HadChangedProductPrice: false,
       HadDiscountProduct: Number(order.discountAmount || 0) > 0,
@@ -411,18 +522,29 @@ export function mapOrderToS3Payload(order, config, customerId = 0, vatRates = nu
       VATTaxAmount: 0
     },
     PreOrderPayments: [],
+    // ID of the S3 CTKM behind the voucher: records the usage and lets the invoice made
+    // from this preorder carry the promotion (S3: "áp dụng khuyến mãi từ đơn Đặt hàng").
+    PromotionIDs,
     PreOrderItems: preOrderItems,
     StorefrontOrderID: 0,
     SelectedBranch: branchId,
-    RequestId: `SKINID-${orderId.slice(0, 16) || Date.now()}`
+    RequestId: preOrderRequestId(orderId)
   };
 }
 
 /**
- * Map SkinID order to S3 sales invoice payload
- * Follows "Tài liệu API tích hợp ES3 v1.4" Section 3: deducts stock and issues the e-invoice.
+ * Map SkinID order to S3 sales invoice payload (API 5.9, Invoices/Save/v2).
+ *
+ * With preOrderId (the S3 preorder this order created) the invoice is the delivery of
+ * that preorder (InvoiceConfirmationCode): S3 completes the preorder and, as S3 support
+ * confirmed, only then carries the CTKM onto the sales invoice and the e-invoice. The
+ * voucher is then sent exactly like on the preorder — Promotion* block + PromotionIDs —
+ * and not also as line discounts (it would be deducted twice). Without a preorder the
+ * invoice stands alone and the voucher rides on line discounts as before.
  */
-export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRates = null) {
+export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRates = null, preOrderId = 0) {
+  const linkedPreOrderId = Number(preOrderId) || 0;
+  const fromPreOrder = Number.isSafeInteger(linkedPreOrderId) && linkedPreOrderId > 0;
   const isBankTransfer = order.paymentMethod === 'bank_transfer';
   const orderId = String(order.id || order.orderId || '').trim();
   const branchId = Number(config.branchId || 9099);
@@ -450,13 +572,16 @@ export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRat
       ? `[${code}] ${rawName}`.slice(0, 200)
       : rawName.slice(0, 200);
     const lineDiscount = Math.max(0, Math.round(lineDiscounts[index] || 0));
+    // VAT is extracted from the amount after the voucher either way (Phụ lục B: an
+    // order-level promotion is taken off before VAT); only where the voucher is shown
+    // differs — line Discount for a standalone invoice, Promotion* when from a preorder.
     const lineNet = unitPrice * quantity - lineDiscount;
 
     return {
       YS_ProductID: productId,
       QuantitySold: quantity,
       PriceSold: unitPrice,
-      Discount: lineDiscount > 0 ? String(lineDiscount) : "0",
+      Discount: !fromPreOrder && lineDiscount > 0 ? String(lineDiscount) : "0",
       Attributes: code ? `SKU: ${code}` : "",
       AttributeKey: "",
       ReferenceCode: 0,
@@ -470,7 +595,6 @@ export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRat
     };
   });
 
-  // AddNewPreOrder does not return YS_PreOrderID, so the invoice stands alone.
   // The S3 docs mark CustomerId as optional: "Nếu không có khách hàng được chọn =>
   // CustomerId = 0", so a walk-in order must not be blocked here.
   const resolvedCustomerId = Number(customerId || order.s3CustomerId || 0);
@@ -499,19 +623,20 @@ export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRat
     CustomerId: resolvedCustomerId,
     InvoiceAmount: total,
     TotalAmount: gross,
-    // The voucher rides on Items[].Discount (allocated above) so the e-invoice prints a
-    // per-line "Giảm giá" the buyer can see. InvoiceDiscount and the Promotion* block
-    // are order-level fields S3 subtracts independently — sending the voucher in any of
-    // them on top of the line discounts would deduct it twice. The voucher name stays
-    // human-readable in Notes because the numeric fields carry no label.
+    // Standalone: the voucher rides on Items[].Discount (allocated above) so the e-invoice
+    // prints a per-line "Giảm giá"; the Promotion* block stays empty, because S3 subtracts
+    // it independently and sending both would deduct the voucher twice.
+    // From a preorder: the voucher is the preorder's CTKM (Promotion* + PromotionIDs) and
+    // the lines carry no discount. Either way the voucher name stays readable in Notes.
     InvoiceDiscount: "0",
-    PromotionName: "",
-    PromotionAmount: 0,
-    PromotionDiscount: "0",
-    PromotionDiscountAmount: 0,
+    ...(fromPreOrder
+      ? voucherPromotionFields(order)
+      : { PromotionName: "", PromotionAmount: 0, PromotionDiscount: "0", PromotionDiscountAmount: 0, PromotionIDs: [] }),
     Notes: `[SkinID Đơn: #${orderId.slice(0, 8)}] ${order.note || ''}${voucherLabel ? ` | Voucher ${voucherLabel}` : ''} | ${isBankTransfer ? 'Vietcombank 1063583549' : 'COD'}`.trim(),
     CustomerReceived: total,
     ReferenceCode: 0,
+    // Delivery of the preorder: S3 completes it and keeps its promotion (API 5.9).
+    InvoiceConfirmationCode: fromPreOrder ? String(linkedPreOrderId) : "",
     DownPayment: 0,
     PreOrderId: 0,
     InvoiceDate: toS3InvoiceDate(),
@@ -831,7 +956,15 @@ export async function issueInvoiceToS3({ orderId, order, env = {}, timeoutMs = 8
       fetchFn: timedFetch
     });
 
-    let payload = mapOrderToS3InvoicePayload(normalizedOrder, config, customerId);
+    // The order's S3 preorder: the invoice is created as its delivery, which is what
+    // makes S3 carry the CTKM onto the e-invoice. Older orders lack s3PreOrderId, so it
+    // is looked up by the preorder RequestId (API 5.13); not found → standalone invoice.
+    let preOrderId = Number(normalizedOrder.s3PreOrderId) || 0;
+    if (!preOrderId && normalizedOrder.s3SyncStatus === 'synced') {
+      preOrderId = await fetchS3PreOrderId({ token, config, requestId: preOrderRequestId(normalizedOrder.id), fetchFn: timedFetch, attempts: 2, delayMs: 1000 });
+    }
+
+    let payload = mapOrderToS3InvoicePayload(normalizedOrder, config, customerId, null, preOrderId);
     const baseUrl = (config.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
 
     // Pre-flight: read the branch catalog and refuse to post an invoice S3 would drop.
@@ -879,7 +1012,7 @@ export async function issueInvoiceToS3({ orderId, order, env = {}, timeoutMs = 8
     // ProductVAT; ProductVATTaxAmount là tiền thuế trích từ giá đã gồm VAT
     // để báo cáo thuế khớp hóa đơn — theo hướng dẫn của ES3).
     if (vatRates) {
-      payload = mapOrderToS3InvoicePayload(normalizedOrder, config, customerId, vatRates);
+      payload = mapOrderToS3InvoicePayload(normalizedOrder, config, customerId, vatRates, preOrderId);
     }
     controller.signal.throwIfAborted();
     dispatched = true;
@@ -897,11 +1030,13 @@ export async function issueInvoiceToS3({ orderId, order, env = {}, timeoutMs = 8
 
     if (response.ok && (responseData.code === '00' || responseData.code === 0 || responseData.success)) {
       // Callers that opt out of verification accept code "00" at face value.
+      const linkFields = preOrderId ? { s3PreOrderId: preOrderId } : {};
       if (!verify) {
         return {
           success: true,
           s3InvoiceStatus: 'issued',
           s3InvoiceRequestId: payload.RequestId,
+          ...linkFields,
           s3CustomerId: customerId || undefined,
           issuedAt: new Date().toISOString()
         };
@@ -911,12 +1046,19 @@ export async function issueInvoiceToS3({ orderId, order, env = {}, timeoutMs = 8
       // the order it was issued, otherwise a silently dropped sale looks successful.
       const afterCatalog = await fetchS3ProductCatalog({ token, config, fetchFn: timedFetch });
       const dropConfirmed = stockBefore ? stockDropped(stockBefore, afterCatalog) : false;
+      // API 5.10 (Order/Check) names the created invoice directly; it also covers
+      // products S3 keeps no stock for, where a stock drop can never prove anything.
+      const s3InvoiceId = dropConfirmed
+        ? 0
+        : await fetchS3InvoiceId({ token, config, requestId: payload.RequestId, fetchFn: timedFetch, attempts: 2, delayMs: 1500 });
 
-      if (dropConfirmed) {
+      if (dropConfirmed || s3InvoiceId) {
         return {
           success: true,
           s3InvoiceStatus: 'issued',
           s3InvoiceRequestId: payload.RequestId,
+          ...linkFields,
+          ...(s3InvoiceId ? { s3InvoiceId } : {}),
           s3CustomerId: customerId || undefined,
           issuedAt: new Date().toISOString(),
           verified: true
@@ -1017,7 +1159,17 @@ export async function syncOrderToS3({ orderId, order, env = {}, timeoutMs = 4000
     // (giữ nguyên hành vi cũ thay vì chặn đồng bộ vì lý do đọc danh mục).
     const catalog = await fetchS3ProductCatalog({ token, config, fetchFn: timedFetch });
     const vatRates = buildVatRates(catalog);
-    const payload = mapOrderToS3Payload(normalizedOrder, config, customerId, vatRates);
+    // The web voucher is applied on S3 as the CTKM with the same Code. Without a match
+    // the preorder still carries the amount (name only) and the order is flagged, since
+    // S3 will then not show the promotion on the e-invoice.
+    const hasVoucher = Number(normalizedOrder.discountAmount) > 0 && String(normalizedOrder.couponCode || '').trim();
+    const promotion = hasVoucher
+      ? await findS3Promotion({ token, config, customerId, code: normalizedOrder.couponCode, fetchFn: timedFetch })
+      : null;
+    const promotionFields = promotion
+      ? { s3PromotionId: promotion.id, s3PromotionName: promotion.name, s3PromotionMinimum: promotion.minimum }
+      : (hasVoucher ? { s3PromotionMissing: true } : {});
+    const payload = mapOrderToS3Payload(normalizedOrder, config, customerId, vatRates, promotion);
     const baseUrl = (config.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
     const postUrl = `${baseUrl}/Vision/AddNewPreOrder/v2`;
 
@@ -1048,6 +1200,7 @@ export async function syncOrderToS3({ orderId, order, env = {}, timeoutMs = 4000
           ? { s3OrderId: String(returnedId) }
           : { s3OrderIdUnknown: true }),
         s3RequestId: String(payload.RequestId),
+        ...promotionFields,
         s3CustomerId: customerId || undefined,
         s3SyncStatus: 'synced',
         syncedAt: new Date().toISOString(),
@@ -1062,6 +1215,7 @@ export async function syncOrderToS3({ orderId, order, env = {}, timeoutMs = 4000
       return {
         success: true,
         alreadySynced: true,
+        ...promotionFields,
         s3OrderId: String(payload.RequestId),
         s3CustomerId: customerId || undefined,
         s3SyncStatus: 'synced',

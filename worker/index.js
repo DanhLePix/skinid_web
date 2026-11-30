@@ -23,6 +23,14 @@ import { getS3Config } from './app/env.js';
 import { getS3StorefrontProducts } from './services/s3Storefront.js';
 
 const bundledProducts = new Map(SERVER_CATALOG.map(product => [product.id, product]));
+
+// S3 links kept on the order: the CTKM matched to the voucher at preorder time (reused
+// when the invoice is made from that preorder, even after the CTKM has ended) and the
+// S3 preorder / invoice ids.
+const S3_LINK_FIELDS = ['s3PromotionId', 's3PromotionName', 's3PromotionMinimum', 's3PromotionMissing', 's3PreOrderId', 's3InvoiceId'];
+function s3LinkFields(result = {}) {
+  return Object.fromEntries(S3_LINK_FIELDS.filter(key => result[key] !== undefined && result[key] !== null).map(key => [key, result[key]]));
+}
 const bundledArticles = new Map((typeof SERVER_ARTICLES !== 'undefined' ? SERVER_ARTICLES : []).map(article => [article.id, article]));
 
 function text(value, label, maxLength = 500) {
@@ -350,6 +358,7 @@ async function createOrder(request, env, user) {
         ...(s3Result.s3OrderId ? { s3OrderId: s3Result.s3OrderId } : {}),
         ...(s3Result.syncedAt ? { s3SyncedAt: s3Result.syncedAt } : {}),
         ...(s3Result.s3CustomerId ? { s3CustomerId: s3Result.s3CustomerId } : {}),
+        ...s3LinkFields(s3Result),
         ...(s3Result.error ? { s3Error: s3Result.error } : {})
       };
       if (hasFirestore) await commitWrites(env, [updateWrite(env, `orders/${orderId}`, s3Fields, Object.keys(s3Fields))]);
@@ -392,6 +401,7 @@ async function resyncOrderToS3(request, env, user, orderId) {
     ...(s3Result.s3OrderId ? { s3OrderId: s3Result.s3OrderId } : {}),
     ...(s3Result.syncedAt ? { s3SyncedAt: s3Result.syncedAt } : {}),
     ...(s3Result.s3CustomerId ? { s3CustomerId: s3Result.s3CustomerId } : {}),
+    ...s3LinkFields(s3Result),
     ...(s3Result.error ? { s3Error: s3Result.error } : {})
   };
 
@@ -436,7 +446,8 @@ async function reissueInvoiceForOrder(request, env, user, orderId) {
     ...(result.success ? {
       s3InvoiceStatus: 'issued',
       s3InvoicedAt: result.issuedAt || new Date().toISOString(),
-      ...(result.s3InvoiceRequestId ? { s3InvoiceRequestId: result.s3InvoiceRequestId } : {})
+      ...(result.s3InvoiceRequestId ? { s3InvoiceRequestId: result.s3InvoiceRequestId } : {}),
+      ...s3LinkFields(result)
     } : result.skipped ? { s3InvoiceStatus: 'disabled' } : {
       s3InvoiceStatus: result.s3InvoiceStatus || 'needs_review',
       s3InvoiceError: result.error || 'Không rõ kết quả S3'
@@ -714,6 +725,7 @@ async function transitionOrderStatus(request, env, user, orderId) {
         updateFields.s3InvoiceStatus = 'issued';
         updateFields.s3InvoiceRequestId = res.s3InvoiceRequestId;
         updateFields.s3InvoicedAt = res.issuedAt || new Date().toISOString();
+        Object.assign(updateFields, s3LinkFields(res));
       } else if (res.skipped) {
         updateFields.s3InvoiceStatus = 'disabled';
       } else {
@@ -755,6 +767,7 @@ async function transitionOrderStatus(request, env, user, orderId) {
           updateFields.s3SyncStatus = 'synced';
           updateFields.s3OrderId = res.s3OrderId;
           updateFields.s3SyncedAt = res.syncedAt;
+          Object.assign(updateFields, s3LinkFields(res));
           s3SyncResult = res;
         }
       } catch (s3Err) {
