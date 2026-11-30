@@ -592,8 +592,8 @@ test('S3 Retail Software Integration - Config, Mapping, Token & Fail-Safe', asyn
       return { ok: true, status: 200, json: async () => ({
         Data: [
           { id: 101, name: 'Serum', quantity_on_hand: 3, inventory: true, status: 'active' },
-          // inventory=true with nothing on hand: a product without stock management.
-          { id: 202, name: 'Voucher', quantity_on_hand: 0, inventory: true, status: 'active' },
+          // Live S3 answers inventory=true for genuinely sold-out products too.
+          { id: 202, name: 'Rilastil hết hàng', quantity_on_hand: 0, inventory: true, status: 'active' },
           { id: 303, name: 'Kem hết hàng', quantity_on_hand: 0, inventory: false, status: 'active' }
         ],
         Total: 3
@@ -604,7 +604,7 @@ test('S3 Retail Software Integration - Config, Mapping, Token & Fail-Safe', asyn
   const inventory = await fetchS3Inventory({ token: 'tok', config: defaultConfig, fetchFn: inventoryFetch });
   assert.equal(inventory.get(101).quantityOnHand, 3);
   assert.equal(inventory.get(101).tracked, true);
-  assert.equal(inventory.get(202).tracked, false, 'sản phẩm không quản lý tồn phải bị loại khỏi kiểm tồn');
+  assert.equal(inventory.get(202).tracked, true, 'tồn 0 trên S3 là hết hàng thật, kể cả khi inventory=true');
   assert.equal(inventory.get(303).tracked, true, 'hết hàng thật vẫn phải bị kiểm tồn');
   assert.equal(inventoryCalls[0].method, 'GET');
   assert.match(inventoryCalls[0].url, /[?&]branchId=9099\b/, 'tồn kho phải đọc theo chi nhánh');
@@ -615,8 +615,7 @@ test('S3 Retail Software Integration - Config, Mapping, Token & Fail-Safe', asyn
   assert.equal(shortage.length, 1);
   assert.equal(shortage[0].available, 3);
   assert.equal(shortage[0].requested, 4);
-  // Untracked products can be sold beyond any "stock" and must never be reported short.
-  assert.deepEqual(findStockShortages([{ YS_ProductID: 202, QuantitySold: 50 }], inventory), []);
+  assert.equal(findStockShortages([{ YS_ProductID: 202, QuantitySold: 1 }], inventory).length, 1);
   // An unreadable inventory is unknown, not empty: it must not invent shortages.
   assert.deepEqual(findStockShortages([{ YS_ProductID: 101, QuantitySold: 99 }], null), []);
 

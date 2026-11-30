@@ -44,10 +44,10 @@ test('storefront shape exposes display fields only, never wholesale price or att
   const soldOut = toStorefrontS3Product(row(102, { quantity_on_hand: 0, inventory: false }));
   assert.equal(soldOut.inStock, false);
   assert.equal(soldOut.quantityOnHand, 0);
-  // inventory=true with nothing on hand = product without stock management: always sellable.
-  const untracked = toStorefrontS3Product(row(103, { quantity_on_hand: 0, inventory: true }));
-  assert.equal(untracked.inStock, true);
-  assert.equal(untracked.quantityOnHand, null);
+  // Live S3 returns inventory=true for sold-out products too: quantity 0 = hết hàng.
+  const zero = toStorefrontS3Product(row(103, { quantity_on_hand: 0, inventory: true }));
+  assert.equal(zero.inStock, false);
+  assert.equal(zero.quantityOnHand, 0);
 });
 
 test('feed pages through AllPageV2 at the configured branch and caches for 5 minutes', async () => {

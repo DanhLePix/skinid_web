@@ -591,12 +591,13 @@ function rowQuantity(row) {
 
 /**
  * Whether S3 deducts stock for this product.
- * AllPageV2 has no NoStockQuantity flag; `inventory` is true when the product is in stock
- * or does not manage stock. So inventory=true with nothing on hand can only be a product
- * without stock management (service/voucher), which must never be reported short.
+ * AllPageV2 has no NoStockQuantity flag, and live data (branch 9099, 2026-11-30) returns
+ * inventory=true for products that are genuinely sold out with quantity_on_hand 0 —
+ * confirmed by the shop. So `inventory` cannot mark untracked products: every product is
+ * treated as stock-managed and quantity_on_hand is the truth (0 = hết hàng).
  */
-function rowTracksStock(row) {
-  return !(row?.inventory === true && rowQuantity(row) <= 0);
+function rowTracksStock() {
+  return true;
 }
 
 /**
