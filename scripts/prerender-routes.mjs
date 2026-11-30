@@ -101,8 +101,9 @@ export function buildPages(distDir) {
     const canonical = `/products/${slug}`;
     const jsonLd = {
       '@context': 'https://schema.org/', '@type': 'Product', name: product.name, image: [image], description: desc,
-      brand: { '@type': 'Brand', name: product.brand || 'SkinID' },
-      offers: { '@type': 'Offer', url: `${ORIGIN}${canonical}`, priceCurrency: 'VND', price: Number(product.price) || 0, itemCondition: 'https://schema.org/NewCondition' }
+      // No offers/price: the selling price lives in S3 POS and changes without a build,
+      // so a price frozen into static HTML would advertise a wrong amount to search engines.
+      brand: { '@type': 'Brand', name: product.brand || 'SkinID' }
     };
     const page = { title, desc, canonical, image, type: 'product', jsonLd };
     pages.push({ ...page, path: canonical, sitemap: true, priority: '0.85' });

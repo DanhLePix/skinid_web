@@ -117,6 +117,8 @@ function createBackend(overrides = {}) {
     // ES3 POS stays enabled so the invoice and restock bookkeeping really execute.
     getS3Config: () => ({ enabled: true, branchId: 9099 }),
     getOrRefreshToken: async () => 's3-test-token',
+    // S3 price feed off by default; tests that need it override this.
+    getS3StorefrontProducts: async () => ({ status: 503, body: { success: false, products: [] } }),
     fetchS3Inventory: async () => new Map([...STOCK].map(([id, value]) => [id, { ...value }])),
     findStockShortages,
     buildRestockLines,
@@ -272,6 +274,26 @@ test('E2E luồng mua: chặn đặt hàng khi chi nhánh không đủ tồn kho
   assert.match(body.message, /chỉ còn 1 sản phẩm/);
   assert.equal(backend.orderIds().length, 0, 'không ghi đơn hàng nào khi thiếu tồn kho');
   assert.equal(backend.calls.s3Syncs.length, 0);
+});
+
+// 4b. Giá bán lấy từ S3 POS: catalog/Firestore (vd. giá flash sale 89.500đ) không quyết định tiền thu.
+test('E2E luồng mua: server thu tiền theo giá S3 và từ chối sản phẩm S3 đã ngừng bán', async () => {
+  const s3Feed = rows => async () => ({ status: 200, body: { success: true, products: rows } });
+  const priced = createBackend({
+    getS3StorefrontProducts: s3Feed([{ s3ProductId: 1808964, name: 'KEM DƯỠNG ẨM', price: 484000, active: true, inStock: true, quantityOnHand: 10 }])
+  });
+  const { response, body } = await placeOrder(priced, { idempotencyKey: 'idemp_s3_price' });
+  assert.equal(response.status, 201, JSON.stringify(body));
+  const order = priced.db.get(`orders/${body.orderId}`);
+  assert.equal(order.items[0].price, 484000, 'giá S3, không phải 450.000đ của catalog');
+  assert.equal(order.subtotal, 968000);
+
+  const gone = createBackend({ getS3StorefrontProducts: s3Feed([{ s3ProductId: 999, name: 'Khác', price: 1, active: true }]) });
+  const refused = await placeOrder(gone);
+  assert.equal(refused.response.status, 409);
+  assert.equal(refused.body.code, 'product_unavailable');
+  assert.match(refused.body.message, /ngừng bán/);
+  assert.equal(gone.orderIds().length, 0);
 });
 
 // 5. Khách không thể tự chạm vào tiền hay trạng thái của đơn.

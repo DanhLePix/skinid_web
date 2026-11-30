@@ -69,6 +69,8 @@ function createTestContext(overrides = {}) {
     syncOrderToS3: async () => ({ success: true, s3OrderId: 'S3-MOCK-123', s3SyncStatus: 'synced' }),
     // S3 stays off in the RBAC tests; the stock guard and restock bookkeeping are inert.
     getS3Config: () => ({ enabled: false, branchId: 9099 }),
+    // S3 price feed off by default; tests that need it override this.
+    getS3StorefrontProducts: async () => ({ status: 503, body: { success: false, products: [] } }),
     fetchS3Inventory: async () => null,
     findStockShortages: () => [],
     buildRestockLines: () => [],

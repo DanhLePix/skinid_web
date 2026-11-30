@@ -19,6 +19,8 @@ function setup(promotions = {}) {
     json: (_, __, body, status = 200) => ({ body, status }),
     // S3 is not configured in these checkout regressions; the stock guard must stay inert.
     getS3Config: () => ({ enabled: false, branchId: 9099 }),
+    // S3 price feed off by default; tests that need it override this.
+    getS3StorefrontProducts: async () => ({ status: 503, body: { success: false, products: [] } }),
     fetchS3Inventory: async () => null,
     findStockShortages: () => [],
     buildRestockLines: () => []

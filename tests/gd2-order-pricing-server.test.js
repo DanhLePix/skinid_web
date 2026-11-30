@@ -84,6 +84,8 @@ function createTestContext(overrides = {}) {
     // S3 is off in these pricing tests, so the stock guard and the restock bookkeeping
     // must be inert rather than reach the network.
     getS3Config: () => ({ enabled: false, branchId: 9099 }),
+    // S3 price feed off by default; tests that need it override this.
+    getS3StorefrontProducts: async () => ({ status: 503, body: { success: false, products: [] } }),
     fetchS3Inventory: async () => null,
     findStockShortages: () => [],
     buildRestockLines: () => [],

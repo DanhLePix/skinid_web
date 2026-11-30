@@ -82,18 +82,23 @@ async function createOrder(request, env, user) {
   }
 
   const productIds = [...quantities.keys()];
-  // Products that exist only in S3 POS ("s3-<YS_ProductID>") are priced from the S3 feed
-  // on the server, the same list the storefront displays — never from the request.
-  let s3Feed;
+  // S3 POS decides price and availability (shop decision, 2026-11-30): every product
+  // with an S3 id is charged the S3 price from the same feed the storefront shows, never
+  // a bundled/Firestore price or the request. One shared load for all cart lines. When
+  // S3 is not configured or unreadable (no cached copy), checkout keeps the catalog price.
+  let s3FeedRequest;
+  const loadS3Feed = () => {
+    s3FeedRequest ||= getS3StorefrontProducts({ env })
+      .then(({ status, body }) => (status === 200 ? new Map(body.products.map(row => [row.s3ProductId, row])) : null))
+      .catch(() => null);
+    return s3FeedRequest;
+  };
+  const sellableS3Row = row => Boolean(row) && row.active !== false && Number.isFinite(row.price) && row.price > 0;
   const s3OnlyProduct = async id => {
     const match = /^s3-(\d+)$/.exec(id);
     if (!match) return null;
-    if (s3Feed === undefined) {
-      const { status, body } = await getS3StorefrontProducts({ env });
-      s3Feed = status === 200 ? new Map(body.products.map(row => [row.s3ProductId, row])) : null;
-    }
-    const row = s3Feed?.get(Number(match[1]));
-    if (!row || !row.active || !Number.isFinite(row.price) || row.price <= 0) return null;
+    const row = (await loadS3Feed())?.get(Number(match[1]));
+    if (!sellableS3Row(row)) return null;
     return { id, name: row.name, image: row.image, price: row.price, s3ProductId: row.s3ProductId, productCode: row.sku || row.barcode };
   };
   const products = await Promise.all(productIds.map(async id => {
@@ -106,6 +111,18 @@ async function createOrder(request, env, user) {
     const localProduct = bundledProducts.get(id);
     return localProduct ? { ...localProduct, ...remoteProduct } : remoteProduct || null;
   }));
+  const s3Feed = await loadS3Feed();
+  if (s3Feed) {
+    products.forEach((product, index) => {
+      const s3Id = Number(product?.s3ProductId);
+      if (!product || !s3Id) return;
+      const row = s3Feed.get(s3Id);
+      if (!sellableS3Row(row)) {
+        throw new ApiError(409, 'product_unavailable', `${product.name || productIds[index]} hiện đã ngừng bán.`);
+      }
+      products[index] = { ...product, price: row.price };
+    });
+  }
   const items = products.map((product, index) => {
     const productId = productIds[index];
     if (!product) throw new ApiError(409, 'product_unavailable', `Sản phẩm ${productId} không còn tồn tại.`);

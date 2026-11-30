@@ -49,7 +49,7 @@ export default function ProductCard({ product, onOpen }) {
           </span>
         )}
         {discounted && <span className="product-card__discount">-{discount}%</span>}
-        {soldOut && <span className="product-card__sold-out">Hết hàng</span>}
+        {soldOut && <span className="product-card__sold-out">{product.stockLabel || 'Hết hàng'}</span>}
       </div>
       <div className="product-card__media">
         {imageFailed
@@ -113,7 +113,7 @@ export default function ProductCard({ product, onOpen }) {
               <ShoppingBagIcon /><span>Thêm vào giỏ</span>
             </button>
             <button type="button" className="product-card__buy-button" aria-label={`Mua ngay ${displayName}`} onClick={handleBuyNow} disabled={soldOut}>
-              <span>{soldOut ? 'Hết hàng' : 'Mua ngay'}</span>
+              <span>{soldOut ? (product.stockLabel || 'Hết hàng') : 'Mua ngay'}</span>
             </button>
           </div>
         </div>

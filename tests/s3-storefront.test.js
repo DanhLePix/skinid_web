@@ -92,7 +92,7 @@ test('feed serves the last good copy when S3 fails, and 503 when it never worked
   assert.equal(notConfigured.body.code, 's3_not_configured');
 });
 
-test('merge keeps web content and price, adds stock, and lists S3-only products', () => {
+test('merge takes price, stock and availability from S3, keeps web content, lists S3-only products', () => {
   const web = [
     { id: 'rilastil-1', s3ProductId: 1, name: 'Web name', price: 851400, originalPrice: 946000, uses: 'Nội dung web' },
     { id: 'rilastil-2', s3ProductId: 2, name: 'Hết hàng', price: 100 },
@@ -105,12 +105,20 @@ test('merge keeps web content and price, adds stock, and lists S3-only products'
   ];
   const merged = mergeS3Products(web, feed);
   const byId = new Map(merged.map(p => [p.id, p]));
-  assert.equal(byId.get('rilastil-1').price, 851400, 'selling price stays the web Always On price');
+  assert.equal(byId.get('rilastil-1').price, 999999, 'S3 decides the selling price');
+  assert.equal(byId.get('rilastil-1').originalPrice, 0, 'a list price below the S3 price is no longer a discount');
   assert.equal(byId.get('rilastil-1').uses, 'Nội dung web');
   assert.equal(byId.get('rilastil-1').inStock, true);
   assert.equal(byId.get('rilastil-1').stockQuantity, 5);
   assert.equal(byId.get('rilastil-2').inStock, false);
-  assert.equal(byId.get('local-only').inStock, undefined, 'unmapped products are left untouched');
+  assert.equal(byId.get('rilastil-2').price, 946000);
+  assert.equal(byId.get('local-only').inStock, false, 'a product S3 does not list is not sold');
+  assert.equal(byId.get('local-only').stockLabel, 'Ngừng bán');
+
+  // Firestore flash-sale override (Rakta 89.500đ) loses to the S3 price; a real list price stays.
+  const [rakta] = mergeS3Products([{ id: 'dvah-rakta', s3ProductId: 1, price: 89500, originalPrice: 1200000 }], feed);
+  assert.equal(rakta.price, 999999);
+  assert.equal(rakta.originalPrice, 1200000);
   assert.equal(byId.get('s3-9').price, 946000, 'S3-only products are priced from S3');
   assert.equal(byId.get('s3-9').source, 's3');
   assert.equal(merged.length, 4);
@@ -124,4 +132,7 @@ test('worker exposes the feed publicly and prices s3- products on the server', (
   assert(route > 0 && route < auth, 'the S3 feed must be served before authentication');
   assert.match(worker, /\/\^s3-\(\\d\+\)\$\//);
   assert.match(worker, /price: row\.price, s3ProductId: row\.s3ProductId/);
+  // Every cart line with an S3 id is charged the S3 price, and refused when S3 no longer sells it.
+  assert.match(worker, /products\[index\] = \{ \.\.\.product, price: row\.price \}/);
+  assert.match(worker, /'product_unavailable', `\$\{product\.name \|\| productIds\[index\]\} hiện đã ngừng bán\.`/);
 });

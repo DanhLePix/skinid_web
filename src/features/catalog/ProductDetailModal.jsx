@@ -208,7 +208,7 @@ export default function ProductDetailModal() {
         </div>
 
         <div className="pmodal-actions">
-          <button className="btn btn--primary pmodal-buy-now" type="button" onClick={handleBuyNow} disabled={product.inStock === false}>{product.inStock === false ? 'Hết hàng' : 'Mua ngay'}</button>
+          <button className="btn btn--primary pmodal-buy-now" type="button" onClick={handleBuyNow} disabled={product.inStock === false}>{product.inStock === false ? (product.stockLabel || 'Hết hàng') : 'Mua ngay'}</button>
           <button className="btn btn--outline pmodal-add-cart" type="button" onClick={handleAddToCart} disabled={product.inStock === false}>Thêm vào giỏ</button>
         </div>
       </div>

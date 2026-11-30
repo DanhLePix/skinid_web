@@ -105,6 +105,8 @@ function createTestContext(overrides = {}) {
     },
     syncOrderToS3: async () => ({ success: true, s3SyncStatus: 'synced', s3OrderId: 'S3-1' }),
     // Invoice-outbox tests never reach S3 inventory; the guard and restock stay inert.
+    // S3 price feed off by default; tests that need it override this.
+    getS3StorefrontProducts: async () => ({ status: 503, body: { success: false, products: [] } }),
     fetchS3Inventory: async () => null,
     findStockShortages: () => [],
     buildRestockLines: () => [],
