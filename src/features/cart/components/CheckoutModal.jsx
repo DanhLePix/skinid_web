@@ -9,6 +9,7 @@ import { useBodyScrollLock } from '../../../shared/hooks/useBodyScrollLock.js';
 import { useCart } from '../context/CartContext.jsx';
 import { calculateShippingFee, createOrder } from '../services/checkoutService.js';
 import { validateCoupon } from '../services/couponService.js';
+import { validateS3Coupon } from '../services/s3CouponService.js';
 import { BANK_CONFIG } from '../../../config/bankConfig.js';
 import { getProductById } from '../../catalog/index.js';
 import { assetUrl } from '../../../assets/index.js';
@@ -46,6 +47,7 @@ export default function CheckoutModal() {
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState('');
+  const [isCheckingCoupon, setIsCheckingCoupon] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [createdOrder, setCreatedOrder] = useState(null);
   const [showQrModal, setShowQrModal] = useState(false);
@@ -100,9 +102,17 @@ export default function CheckoutModal() {
     setForm((current) => ({ ...current, [field]: event.target.value }));
   };
 
-  const handleApplyCoupon = () => {
+  const handleApplyCoupon = async () => {
     setCouponError('');
-    const res = validateCoupon(couponCode, subtotal, shippingFee);
+    // CTKM trên S3 trước (nguồn voucher chính), không có mới dùng voucher web.
+    setIsCheckingCoupon(true);
+    let res;
+    try {
+      res = await validateS3Coupon(couponCode, items);
+    } finally {
+      setIsCheckingCoupon(false);
+    }
+    if (!res) res = validateCoupon(couponCode, subtotal, shippingFee);
     if (!res.valid) {
       setCouponError(res.message);
       return;
@@ -389,9 +399,9 @@ export default function CheckoutModal() {
                         type="button"
                         onClick={handleApplyCoupon}
                         className="react-checkout-coupon-btn"
-                        disabled={!couponCode.trim()}
+                        disabled={!couponCode.trim() || isCheckingCoupon}
                       >
-                        Áp dụng
+                        {isCheckingCoupon ? 'Đang kiểm tra…' : 'Áp dụng'}
                       </button>
                     </div>
                   ) : (

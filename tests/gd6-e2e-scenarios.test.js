@@ -91,6 +91,8 @@ function createWorkerContext(overrides = {}) {
     getS3Config: () => ({ enabled: false, branchId: 9099 }),
     // S3 price feed off by default; tests that need it override this.
     getS3StorefrontProducts: async () => ({ status: 503, body: { success: false, products: [] } }),
+    // No S3 CTKM by default: vouchers come from the web list unless a test overrides this.
+    resolveS3Voucher: async () => null,
     fetchS3Inventory: async () => null,
     findStockShortages: () => [],
     buildRestockLines: () => [],

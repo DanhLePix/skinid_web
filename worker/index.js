@@ -21,6 +21,7 @@ import { integrationStatus } from './app/integrations.js';
 import { getOrRefreshToken, buildRestockLines, fetchS3Inventory, findStockShortages } from './services/s3Service.js';
 import { getS3Config } from './app/env.js';
 import { getS3StorefrontProducts } from './services/s3Storefront.js';
+import { resolveS3Voucher } from './services/s3Promotions.js';
 
 const bundledProducts = new Map(SERVER_CATALOG.map(product => [product.id, product]));
 
@@ -194,7 +195,25 @@ async function createOrder(request, env, user) {
   let isFreeshipCoupon = false;
   let promotionDoc = null;
 
+  // Vouchers live on S3 POS as CTKM (shop decision, 2026-11-30): a code matching a
+  // usable CTKM is priced by S3's rules; otherwise the web voucher list is checked.
+  let s3Voucher = null;
   if (couponCode) {
+    const feed = await loadS3Feed();
+    s3Voucher = await resolveS3Voucher({
+      env,
+      code: couponCode,
+      cart: {
+        subtotal,
+        items: items.map(item => ({ s3ProductId: item.s3ProductId, categoryId: feed?.get(Number(item.s3ProductId))?.categoryId, lineTotal: item.lineTotal }))
+      }
+    });
+    if (s3Voucher && !s3Voucher.ok) throw new ApiError(400, s3Voucher.code, s3Voucher.message);
+  }
+
+  if (couponCode && s3Voucher) {
+    discountAmount = s3Voucher.discount;
+  } else if (couponCode) {
     if (hasFirestore) {
       try {
         promotionDoc = await getDocument(env, `promotions/${couponCode}`);
@@ -299,6 +318,12 @@ async function createOrder(request, env, user) {
     subtotal,
     discountAmount,
     couponCode: couponCode || null,
+    // The CTKM the voucher came from: the preorder sends its ID (PromotionIDs).
+    ...(s3Voucher ? {
+      s3PromotionId: s3Voucher.promotion.id,
+      s3PromotionName: s3Voucher.promotion.name,
+      s3PromotionMinimum: s3Voucher.promotion.minimum
+    } : {}),
     shippingFee,
     total: finalTotal,
     paymentMethod,
@@ -1257,10 +1282,39 @@ async function recordClientAuditLog(request, env, user) {
   return json(request, env, { success: true, logId: entry.id });
 }
 
+// items query: "productId:qty,productId:qty" (max 50 lines, qty 1–20 like checkout).
+async function checkS3Coupon(env, url) {
+  const code = String(url.searchParams.get('code') || '').trim().toUpperCase().slice(0, 64);
+  if (!code) return { success: true, found: false };
+  const lines = String(url.searchParams.get('items') || '').split(',').slice(0, 50).map(part => {
+    const [id, qty] = part.split(':');
+    return { id: decodeURIComponent(id || '').trim().slice(0, 160), quantity: Math.min(20, Math.max(1, Math.floor(Number(qty) || 1))) };
+  }).filter(line => line.id);
+  const { status, body } = await getS3StorefrontProducts({ env });
+  const feed = status === 200 ? new Map(body.products.map(row => [row.s3ProductId, row])) : null;
+  const items = lines.map(line => {
+    const s3Id = Number(/^s3-(\d+)$/.exec(line.id)?.[1] || bundledProducts.get(line.id)?.s3ProductId || 0);
+    const row = feed?.get(s3Id);
+    const price = Number(row?.price ?? bundledProducts.get(line.id)?.price ?? 0);
+    return { s3ProductId: s3Id, categoryId: row?.categoryId, lineTotal: Number.isFinite(price) ? price * line.quantity : 0 };
+  });
+  const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
+  const result = await resolveS3Voucher({ env, code, cart: { subtotal, items } });
+  if (!result) return { success: true, found: false };
+  return result.ok
+    ? { success: true, found: true, valid: true, code, discount: result.discount, subtotal, name: result.promotion.name, message: `Áp dụng thành công mã ${code}!` }
+    : { success: true, found: true, valid: false, code, message: result.message };
+}
+
 async function handleApi(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname === '/api/health') return json(request, env, { success: true, service: 'skinid-api', status: 'ok' });
+  // Public: check a voucher code against the S3 CTKM for the cart ("Áp dụng" button).
+  // Prices come from the same S3 feed checkout uses; checkout re-evaluates on its own.
+  if (request.method === 'GET' && url.pathname === '/api/coupons/s3') {
+    return json(request, env, await checkS3Coupon(env, url));
+  }
   // Public: storefront price/stock from S3 POS. Credentials stay on the server.
   if (request.method === 'GET' && url.pathname === '/api/products/s3') {
     const { status, body } = await getS3StorefrontProducts({ env });

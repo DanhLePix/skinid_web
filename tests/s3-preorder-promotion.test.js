@@ -45,7 +45,9 @@ test('a web voucher is matched to the S3 CTKM with the same Code (case-insensiti
   const calls = [];
   const fetchFn = async url => { calls.push(url); return promotionList; };
   const promotion = await findS3Promotion({ token: 't', config, customerId: 919539, code: 'skinid10', fetchFn });
-  assert.deepEqual(promotion, { id: 120, code: 'SKINID10', name: 'Giảm 20.000đ SkinID', minimum: 200000 });
+  const { raw, ...summary } = promotion;
+  assert.deepEqual(summary, { id: 120, code: 'SKINID10', name: 'Giảm 20.000đ SkinID', minimum: 200000 });
+  assert.equal(raw.ID, 120, 'the raw CTKM row is kept for discount evaluation');
   assert.match(calls[0], /GetPromotionCanApplyToday\?branchId=9147&customerId=919539$/);
   assert.equal(await findS3Promotion({ token: 't', config, code: 'NOPE', fetchFn }), null);
   assert.equal(await findS3Promotion({ token: 't', config, code: '', fetchFn }), null);
@@ -150,4 +152,37 @@ test('a voucher without a matching CTKM is flagged, and an order without a preor
   assert.equal(sent.invoice.InvoiceConfirmationCode, '');
   assert.equal(invoice.success, false, 'neither stock nor Order/Check proved the invoice');
   assert.equal(invoice.s3InvoiceStatus, 'needs_review');
+});
+
+test('CTKM discount follows S3 rules: amount/percent, minimum, cap, tiers, product scope', async () => {
+  const { evaluateS3Promotion } = await import('../worker/services/s3Promotions.js');
+  const cart = { subtotal: 630000, items: [{ s3ProductId: 1800412, categoryId: 7, lineTotal: 177000 }, { s3ProductId: 1800406, categoryId: 5, lineTotal: 453000 }] };
+  const base = { Code: 'TANMAYA499', PromotionType: 1, ProductTypeApply: 1 };
+
+  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 0, DiscountValue: 50000 }, cart), { ok: true, discount: 50000 });
+  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 1, DiscountValue: 10, MaxDiscountValue: 40000 }, cart), { ok: true, discount: 40000 });
+  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 1, DiscountValue: 10 }, cart), { ok: true, discount: 63000 });
+  const short = evaluateS3Promotion({ ...base, DiscountType: 0, DiscountValue: 50000, MinimumCanApplyDiscount: 700000 }, cart);
+  assert.equal(short.ok, false);
+  assert.equal(short.code, 'coupon_min_order');
+  assert.match(short.message, /700\.000đ/);
+
+  // Lũy kế: highest tier reached.
+  const tiers = { ...base, PromotionType: 7, AccumulativeDiscountConfigs: [
+    { PriceRange: 300000, DiscountType: 0, DiscountValue: 20000 },
+    { PriceRange: 600000, DiscountType: 1, DiscountValue: 10 },
+    { PriceRange: 1000000, DiscountType: 0, DiscountValue: 150000 }
+  ] };
+  assert.deepEqual(evaluateS3Promotion(tiers, cart), { ok: true, discount: 63000 });
+  assert.equal(evaluateS3Promotion(tiers, { ...cart, subtotal: 100000 }).ok, false);
+
+  // Scope by product / group: the cart must contain one of them.
+  assert.equal(evaluateS3Promotion({ ...base, ProductTypeApply: 3, DiscountValue: 10000, ProductApplies: [{ ProductCondition: { ID: 1800412 } }] }, cart).ok, true);
+  assert.equal(evaluateS3Promotion({ ...base, ProductTypeApply: 3, DiscountValue: 10000, ProductApplies: [{ ProductCondition: { ID: 999 } }] }, cart).code, 'coupon_not_applicable');
+  assert.equal(evaluateS3Promotion({ ...base, ProductTypeApply: 2, DiscountValue: 10000, CategoriesApplies: [{ Value: 7 }] }, cart).ok, true);
+
+  // Line-level promotions are not turned into an order discount.
+  assert.equal(evaluateS3Promotion({ ...base, PromotionType: 2 }, cart).code, 'coupon_unsupported');
+  // Never more than the goods total.
+  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 0, DiscountValue: 9000000 }, cart), { ok: true, discount: 630000 });
 });

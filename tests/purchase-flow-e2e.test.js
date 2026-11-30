@@ -119,6 +119,8 @@ function createBackend(overrides = {}) {
     getOrRefreshToken: async () => 's3-test-token',
     // S3 price feed off by default; tests that need it override this.
     getS3StorefrontProducts: async () => ({ status: 503, body: { success: false, products: [] } }),
+    // No S3 CTKM by default: vouchers come from the web list unless a test overrides this.
+    resolveS3Voucher: async () => null,
     fetchS3Inventory: async () => new Map([...STOCK].map(([id, value]) => [id, { ...value }])),
     findStockShortages,
     buildRestockLines,
@@ -274,6 +276,34 @@ test('E2E luồng mua: chặn đặt hàng khi chi nhánh không đủ tồn kho
   assert.match(body.message, /chỉ còn 1 sản phẩm/);
   assert.equal(backend.orderIds().length, 0, 'không ghi đơn hàng nào khi thiếu tồn kho');
   assert.equal(backend.calls.s3Syncs.length, 0);
+});
+
+// 4c. Voucher lấy từ CTKM trên S3: tiền giảm theo S3, ID CTKM lưu vào đơn để đơn đặt gửi PromotionIDs.
+test('E2E luồng mua: mã khớp CTKM S3 được giảm theo S3 và lưu ID CTKM; CTKM không đủ điều kiện bị từ chối', async () => {
+  const seen = [];
+  const backend = createBackend({
+    resolveS3Voucher: async ({ code, cart }) => {
+      seen.push({ code, subtotal: cart.subtotal, s3Ids: cart.items.map(item => item.s3ProductId) });
+      return { found: true, ok: true, discount: 50000, promotion: { id: 777, name: 'Giảm 50K Tanmaya', minimum: 0, code } };
+    }
+  });
+  const { response, body } = await placeOrder(backend, { couponCode: 'tanmaya499', idempotencyKey: 'idemp_s3_voucher' });
+  assert.equal(response.status, 201, JSON.stringify(body));
+  // JSON round-trip: the cart arrays are built inside the vm realm.
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), [{ code: 'TANMAYA499', subtotal: 900000, s3Ids: [1808964] }]);
+  const order = backend.db.get(`orders/${body.orderId}`);
+  assert.equal(order.discountAmount, 50000);
+  assert.equal(order.total, 850000);
+  assert.equal(order.s3PromotionId, 777);
+  assert.equal(order.s3PromotionName, 'Giảm 50K Tanmaya');
+
+  const refusing = createBackend({
+    resolveS3Voucher: async () => ({ found: true, ok: false, code: 'coupon_min_order', message: 'Đơn hàng cần tối thiểu 1.000.000đ để sử dụng mã "TANMAYA499".', promotion: { id: 777 } })
+  });
+  const refused = await placeOrder(refusing, { couponCode: 'TANMAYA499' });
+  assert.equal(refused.response.status, 400);
+  assert.equal(refused.body.code, 'coupon_min_order');
+  assert.equal(refusing.orderIds().length, 0);
 });
 
 // 4b. Giá bán lấy từ S3 POS: catalog/Firestore (vd. giá flash sale 89.500đ) không quyết định tiền thu.

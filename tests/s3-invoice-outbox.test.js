@@ -107,6 +107,8 @@ function createTestContext(overrides = {}) {
     // Invoice-outbox tests never reach S3 inventory; the guard and restock stay inert.
     // S3 price feed off by default; tests that need it override this.
     getS3StorefrontProducts: async () => ({ status: 503, body: { success: false, products: [] } }),
+    // No S3 CTKM by default: vouchers come from the web list unless a test overrides this.
+    resolveS3Voucher: async () => null,
     fetchS3Inventory: async () => null,
     findStockShortages: () => [],
     buildRestockLines: () => [],

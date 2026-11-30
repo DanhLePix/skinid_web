@@ -357,7 +357,8 @@ export async function findS3Promotion({ token, config = {}, customerId = 0, code
       id,
       code: String(match.Code),
       name: String(match.Name || match.Code),
-      minimum: Number(match.MinimumCanApplyDiscount) || 0
+      minimum: Number(match.MinimumCanApplyDiscount) || 0,
+      raw: match
     };
   } catch {
     return null;
@@ -1163,12 +1164,14 @@ export async function syncOrderToS3({ orderId, order, env = {}, timeoutMs = 4000
     // the preorder still carries the amount (name only) and the order is flagged, since
     // S3 will then not show the promotion on the e-invoice.
     const hasVoucher = Number(normalizedOrder.discountAmount) > 0 && String(normalizedOrder.couponCode || '').trim();
-    const promotion = hasVoucher
+    // An order priced from a CTKM at checkout already carries its ID (s3PromotionId).
+    const knownPromotion = Number(normalizedOrder.s3PromotionId) > 0;
+    const promotion = hasVoucher && !knownPromotion
       ? await findS3Promotion({ token, config, customerId, code: normalizedOrder.couponCode, fetchFn: timedFetch })
       : null;
     const promotionFields = promotion
       ? { s3PromotionId: promotion.id, s3PromotionName: promotion.name, s3PromotionMinimum: promotion.minimum }
-      : (hasVoucher ? { s3PromotionMissing: true } : {});
+      : (hasVoucher && !knownPromotion ? { s3PromotionMissing: true } : {});
     const payload = mapOrderToS3Payload(normalizedOrder, config, customerId, vatRates, promotion);
     const baseUrl = (config.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
     const postUrl = `${baseUrl}/Vision/AddNewPreOrder/v2`;
