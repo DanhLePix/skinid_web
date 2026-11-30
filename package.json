@@ -5,6 +5,7 @@
     "dev": "vite",
     "prebuild": "npm run catalog:generate",
     "build": "vite build",
+    "postbuild": "node scripts/prerender-routes.mjs",
     "preview": "vite preview",
     "catalog:generate": "node scripts/generate-catalog.mjs",
     "test": "node --test tests/*.test.js",
