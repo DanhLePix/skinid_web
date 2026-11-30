@@ -529,25 +529,28 @@ export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRat
 }
 
 /**
- * Load the branch product catalog so an invoice can be checked before it is sent.
- * Endpoint: GET /Vision/Products/AllPageV2/{pageNumber}
+ * Page through the branch product list.
+ * Endpoint: GET /Vision/Products/AllPageV2/{page}?pageSize=&branchId= (API 5.4, v1.5.2)
  *
- * This exists because S3 answers Save/v2 with code "00" even when the payload is
- * impossible to save. A live call carrying YS_ProductID 999999999 (no such product)
- * returned {"code":"00","message":"success"} and created nothing. Code "00" is an
- * unconditional acknowledgement, so the only way to catch a silently dropped invoice is
- * to check the data ourselves.
+ * v1.5.2 removed POST /Vision/Products/Inventories ("trùng chức năng API sản phẩm
+ * Products/AllPageV2"), so this one list is the source for the product record, branch
+ * stock (quantity_on_hand at branchId) and VAT. On error S3 answers {"Data":[],"Total":0}
+ * with HTTP 200, so an empty first page is reported as null (unknown), never as "no
+ * products".
  *
- * Returns null when the catalog cannot be read; callers must treat that as "unknown"
- * and never as "valid", so a catalog outage cannot be mistaken for a clean bill.
+ * Returns the raw rows, or null when the list cannot be read.
  */
-export async function fetchS3ProductCatalog({ token, config = {}, fetchFn = fetch, maxPages = 20 }) {
+export async function fetchS3ProductRows({ token, config = {}, fetchFn = fetch, maxPages = 20, pageSize = 100 }) {
   const baseUrl = (config?.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
-  const catalog = new Map();
+  const branchId = Number(config?.branchId || 0);
+  const query = new URLSearchParams({ pageSize: String(pageSize), status: 'active' });
+  if (branchId > 0) query.set('branchId', String(branchId));
+  const rows = [];
+  const seen = new Set();
   for (let page = 1; page <= maxPages; page += 1) {
     let data;
     try {
-      const response = await fetchFn(`${baseUrl}/Vision/Products/AllPageV2/${page}`, {
+      const response = await fetchFn(`${baseUrl}/Vision/Products/AllPageV2/${page}?${query}`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -559,98 +562,134 @@ export async function fetchS3ProductCatalog({ token, config = {}, fetchFn = fetc
     } catch {
       return null;
     }
-    const rows = Array.isArray(data?.Data) ? data.Data : [];
-    if (!rows.length) break;
-    for (const row of rows) {
+    const pageRows = Array.isArray(data?.Data) ? data.Data : [];
+    if (!pageRows.length) {
+      if (page === 1) return null;
+      break;
+    }
+    for (const row of pageRows) {
       const id = Number(row?.id ?? row?.YS_ProductID);
-      if (Number.isSafeInteger(id) && id > 0) {
-        catalog.set(id, {
-          id,
-          name: String(row?.name || ''),
-          price: Number(row?.price || 0),
-          // Thuế suất khai trên sản phẩm S3 ("0"/"5"/"8"/"10"/"KCT") — hóa đơn
-          // điện tử lấy thuế suất từ ProductVAT của dòng, nên phải giữ nguyên.
-          vat: row?.vat === undefined || row?.vat === null ? null : String(row.vat),
-          quantityOnHand: Number(row?.quantity_on_hand ?? 0),
-          inventory: row?.inventory !== false,
-          status: String(row?.status || '')
-        });
-      }
+      if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) continue;
+      seen.add(id);
+      rows.push(row);
     }
     const total = Number(data?.Total || 0);
-    if (total && catalog.size >= total) break;
+    if (total && rows.length >= total) break;
+    if (pageRows.length < pageSize) break;
+  }
+  return rows;
+}
+
+function rowId(row) {
+  return Number(row?.id ?? row?.YS_ProductID);
+}
+
+function rowQuantity(row) {
+  const quantity = Number(row?.quantity_on_hand ?? 0);
+  return Number.isFinite(quantity) ? quantity : 0;
+}
+
+/**
+ * Whether S3 deducts stock for this product.
+ * AllPageV2 has no NoStockQuantity flag; `inventory` is true when the product is in stock
+ * or does not manage stock. So inventory=true with nothing on hand can only be a product
+ * without stock management (service/voucher), which must never be reported short.
+ */
+function rowTracksStock(row) {
+  return !(row?.inventory === true && rowQuantity(row) <= 0);
+}
+
+/**
+ * Load the branch product catalog so an invoice can be checked before it is sent.
+ *
+ * This exists because S3 answers Save/v2 with code "00" even when the payload is
+ * impossible to save. A live call carrying YS_ProductID 999999999 (no such product)
+ * returned {"code":"00","message":"success"} and created nothing. Code "00" is an
+ * unconditional acknowledgement, so the only way to catch a silently dropped invoice is
+ * to check the data ourselves.
+ *
+ * Returns null when the catalog cannot be read; callers must treat that as "unknown"
+ * and never as "valid", so a catalog outage cannot be mistaken for a clean bill.
+ */
+export async function fetchS3ProductCatalog({ token, config = {}, fetchFn = fetch, maxPages = 20 }) {
+  const rows = await fetchS3ProductRows({ token, config, fetchFn, maxPages });
+  if (!rows) return null;
+  const catalog = new Map();
+  for (const row of rows) {
+    const id = rowId(row);
+    catalog.set(id, {
+      id,
+      name: String(row?.name || ''),
+      price: Number(row?.price || 0),
+      // Thuế suất khai trên sản phẩm S3 ("0"/"5"/"8"/"10"/"KCT") — hóa đơn
+      // điện tử lấy thuế suất từ ProductVAT của dòng, nên phải giữ nguyên.
+      vat: row?.vat === undefined || row?.vat === null ? null : String(row.vat),
+      quantityOnHand: rowQuantity(row),
+      inventory: row?.inventory !== false,
+      // Same shape as fetchS3Inventory, so the catalog doubles as the stock list.
+      tracked: rowTracksStock(row),
+      status: String(row?.status || '')
+    });
   }
   return catalog;
 }
 
 /**
- * Read branch-scoped stock levels.
- * Endpoint: POST /Vision/Products/Inventories (Section 7 of the API doc)
- *
- * AllPageV2 reports the product record, while this endpoint reports the quantity the
- * branch actually holds ("QuantityOnHand" for BranchId) — the number S3 will deduct from.
- * Returns null when the catalogue cannot be read, so callers treat an outage as unknown
+ * Read branch-scoped stock levels from AllPageV2 (quantity_on_hand at config.branchId —
+ * the number S3 deducts from when an invoice saves).
+ * Returns null when the list cannot be read, so callers treat an outage as unknown
  * instead of assuming stock exists.
- *
- * The doc describes IncludeInactive as "Có bao gồm sản phẩm không được active không", but
- * the live API inverts it: IncludeInactive true answers with a single inactive row while
- * false answers with all 56 active products. The flag must therefore stay false, or every
- * real product looks absent from the branch.
  */
-export async function fetchS3Inventory({ token, config = {}, fetchFn = fetch, includeInactive = false }) {
-  const baseUrl = (config?.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
-  const branchId = Number(config?.branchId || 9099);
+export async function fetchS3Inventory({ token, config = {}, fetchFn = fetch }) {
+  const rows = await fetchS3ProductRows({ token, config, fetchFn });
+  if (!rows) return null;
   const inventory = new Map();
-  const pageSize = 100;
-  for (let pageIndex = 1; pageIndex <= 20; pageIndex += 1) {
-    let data;
-    try {
-      const response = await fetchFn(`${baseUrl}/Vision/Products/Inventories`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify({
-          BranchId: branchId,
-          CategoryId: 0,
-          IncludeInactive: includeInactive,
-          KeySearch: '',
-          PageIndex: pageIndex,
-          PageSize: pageSize,
-          CheckProductHasStorefrontItem: false,
-          GetProductHasQuantityOnHandOnly: false
-        })
-      });
-      if (!response.ok) return null;
-      data = await response.json();
-    } catch {
-      return null;
-    }
-
-    const rows = Array.isArray(data?.PageData) ? data.PageData : [];
-    if (!rows.length) break;
-    for (const row of rows) {
-      const id = Number(row?.YS_ProductID ?? row?.id);
-      if (!Number.isSafeInteger(id) || id <= 0) continue;
-      inventory.set(id, {
-        id,
-        name: String(row?.ProductName || row?.name || ''),
-        quantityOnHand: Number(row?.QuantityOnHand ?? 0),
-        // A product flagged NoStockQuantity is a service/voucher: S3 never deducts stock
-        // for it, so it must be excluded from both stock checks and stock proof.
-        tracked: row?.NoStockQuantity !== true,
-        active: row?.Active !== false,
-        status: String(row?.Status || (row?.Active === false ? 'inactive' : 'active'))
-      });
-    }
-
-    const total = Number(data?.TotalCount || 0);
-    if (total && inventory.size >= total) break;
-    if (rows.length < pageSize) break;
+  for (const row of rows) {
+    const id = rowId(row);
+    const status = String(row?.status || 'active');
+    inventory.set(id, {
+      id,
+      name: String(row?.name || ''),
+      quantityOnHand: rowQuantity(row),
+      tracked: rowTracksStock(row),
+      active: status !== 'inactive',
+      status
+    });
   }
   return inventory;
+}
+
+/**
+ * Shape one AllPageV2 row for the public storefront. Only display fields leave the
+ * server: no wholesale price, cost or internal attributes.
+ */
+export function toStorefrontS3Product(row) {
+  const id = rowId(row);
+  const quantityOnHand = Math.max(0, Math.floor(rowQuantity(row)));
+  const tracked = rowTracksStock(row);
+  const price = row?.price === null || row?.price === undefined ? null : Number(row.price);
+  const vat = Number(row?.vat);
+  return {
+    s3ProductId: id,
+    name: String(row?.name || ''),
+    description: String(row?.description || ''),
+    sku: String(row?.sku || ''),
+    barcode: String(row?.code || ''),
+    categoryId: Number(row?.category_id || 0),
+    price: Number.isFinite(price) ? price : null,
+    vat: Number.isFinite(vat) ? vat : 0,
+    unit: String(row?.unit_name || ''),
+    quantityOnHand: tracked ? quantityOnHand : null,
+    inStock: tracked ? quantityOnHand > 0 : true,
+    active: String(row?.status || 'active') !== 'inactive',
+    image: String(row?.image || ''),
+    updatedAt: row?.time_stamp ? String(row.time_stamp) : null
+  };
+}
+
+export async function fetchS3StorefrontProducts({ token, config = {}, fetchFn = fetch }) {
+  const rows = await fetchS3ProductRows({ token, config, fetchFn });
+  return rows ? rows.map(toStorefrontS3Product) : null;
 }
 
 /**
@@ -817,10 +856,10 @@ export async function issueInvoiceToS3({ orderId, order, env = {}, timeoutMs = 8
       stockBefore = pickStockSnapshot(payload.Items, catalog);
 
       // Stock check: S3 deducts branch stock when the invoice saves, so selling more than
-      // the branch holds is either dropped or leaves a negative balance. An unreadable
-      // inventory is treated as unknown (skipped) rather than as a shortage.
-      const inventory = await fetchS3Inventory({ token, config, fetchFn: timedFetch });
-      const shortages = findStockShortages(payload.Items, inventory);
+      // the branch holds is either dropped or leaves a negative balance. The catalog above
+      // is AllPageV2 at the branch, which already carries stock; an unreadable catalog is
+      // treated as unknown (skipped) rather than as a shortage.
+      const shortages = findStockShortages(payload.Items, catalog);
       if (shortages.length) {
         const shortageMsg = shortages
           .map(s => `${s.name || s.productId} chỉ còn ${s.available}, cần ${s.requested}`)
@@ -832,12 +871,6 @@ export async function issueInvoiceToS3({ orderId, order, env = {}, timeoutMs = 8
           needsReview: true,
           error: `Không đủ tồn kho trên S3: ${shortageMsg}`
         };
-      }
-      // An empty inventory while the catalog is populated means the read scope is wrong,
-      // not that the branch stocks nothing. Recording it as "unknown" prevents an empty
-      // response from silently disabling every stock guard from then on.
-      if (inventory && inventory.size === 0 && catalog && catalog.size > 0) {
-        console.warn(`[S3 Invoice Stock] Order #${normalizedOrder.id}: đọc được danh mục ${catalog.size} sản phẩm nhưng tồn kho chi nhánh rỗng — bỏ qua kiểm tồn.`);
       }
     }
 

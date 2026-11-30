@@ -92,7 +92,9 @@ assert(featuredProducts.includes('routine-ellipse-item') || featuredProducts.inc
 assert(featuredProducts.includes("document.dispatchEvent(new CustomEvent('skinid:open-product-detail'"));
 assert(read('src/features/catalog/ProductDetailModal.jsx').includes("document.addEventListener('skinid:open-product-detail'"));
 assert(header.includes('aria-controls="product-menu"'));
-assert(header.includes('onMouseEnter={open}'));
+// The menu opens on click only (no hover-open).
+assert(header.includes('onClick={openPinned}'));
+assert(!header.includes('onMouseEnter'));
 assert(storefrontSource.includes("($('#featured-products') || $('#catalog'))?.scrollIntoView"));
 assert(!storefrontSource.includes('setCatalogStepFilterVisibility'));
 assert(!siteCss.includes('.catalog-filter-select.is-context-hidden'));

@@ -40,6 +40,7 @@ test('catalog refresh preserves Always On prices when offline and applies Firest
     .replace("await import('../data/catalogFixture.generated.js')", '{ CATALOG_FIXTURE: fixture }');
   for (const offline of [false, true]) {
     const context = { fixture: products, setAvailableProducts: value => value,
+      publicApiGet: async () => null, mergeS3Products: value => value,
       console: { warn() {} }, firebaseServices: { db: {}, sdk: { firestore: {
         collection() {}, async getDocs() {
           if (offline) throw new Error('offline');

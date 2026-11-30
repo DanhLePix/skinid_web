@@ -20,6 +20,7 @@ import { sendTelegramOrderNotification } from './services/telegramService.js';
 import { integrationStatus } from './app/integrations.js';
 import { getOrRefreshToken, buildRestockLines, fetchS3Inventory, findStockShortages } from './services/s3Service.js';
 import { getS3Config } from './app/env.js';
+import { getS3StorefrontProducts } from './services/s3Storefront.js';
 
 const bundledProducts = new Map(SERVER_CATALOG.map(product => [product.id, product]));
 const bundledArticles = new Map((typeof SERVER_ARTICLES !== 'undefined' ? SERVER_ARTICLES : []).map(article => [article.id, article]));
@@ -81,7 +82,22 @@ async function createOrder(request, env, user) {
   }
 
   const productIds = [...quantities.keys()];
+  // Products that exist only in S3 POS ("s3-<YS_ProductID>") are priced from the S3 feed
+  // on the server, the same list the storefront displays — never from the request.
+  let s3Feed;
+  const s3OnlyProduct = async id => {
+    const match = /^s3-(\d+)$/.exec(id);
+    if (!match) return null;
+    if (s3Feed === undefined) {
+      const { status, body } = await getS3StorefrontProducts({ env });
+      s3Feed = status === 200 ? new Map(body.products.map(row => [row.s3ProductId, row])) : null;
+    }
+    const row = s3Feed?.get(Number(match[1]));
+    if (!row || !row.active || !Number.isFinite(row.price) || row.price <= 0) return null;
+    return { id, name: row.name, image: row.image, price: row.price, s3ProductId: row.s3ProductId, productCode: row.sku || row.barcode };
+  };
   const products = await Promise.all(productIds.map(async id => {
+    if (id.startsWith('s3-') && !bundledProducts.has(id)) return s3OnlyProduct(id);
     // The storefront uses bundled catalog fields before remote fields. Checkout
     // must use the same trusted server catalog so an older Firestore price cannot
     // charge a different amount from the advertised price.
@@ -1215,6 +1231,18 @@ async function handleApi(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname === '/api/health') return json(request, env, { success: true, service: 'skinid-api', status: 'ok' });
+  // Public: storefront price/stock from S3 POS. Credentials stay on the server.
+  if (request.method === 'GET' && url.pathname === '/api/products/s3') {
+    const { status, body } = await getS3StorefrontProducts({ env });
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': status === 200 ? 'public, max-age=60' : 'no-store',
+        ...corsHeaders(request, env)
+      }
+    });
+  }
   const user = await authenticate(request, env);
   if (request.method === 'GET' && url.pathname === '/api/admin/integrations') {
     assertStaffRole(user, ['admin']);

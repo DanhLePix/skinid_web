@@ -83,15 +83,8 @@ export default function Header() {
     pinned.current = false;
     if (restoreFocus) requestAnimationFrame(() => trigger.current?.focus());
   }, []);
-  const open = () => {
-    cancelClose();
-    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) setIsOpen(true);
-  };
+  // Menu chỉ mở khi nhấn (không mở khi di chuột).
   const openPinned = () => { cancelClose(); pinned.current = true; setIsOpen(true); };
-  const scheduleClose = () => {
-    cancelClose();
-    if (!pinned.current) closeTimer.current = window.setTimeout(() => close(), 220);
-  };
   const selectGroup = (id, enterPanel = false) => {
     cancelGroup();
     cancelClose();
@@ -101,16 +94,6 @@ export default function Header() {
       setMobileLevel(true);
       requestAnimationFrame(() => panel.current?.querySelector('a')?.focus());
     }
-  };
-  const hoverGroup = (event, id) => {
-    if (event.pointerType !== 'mouse' || isCompact()) return;
-    cancelGroup();
-    groupTimer.current = window.setTimeout(() => setActiveGroup(id), 90);
-  };
-  const scheduleGroupClose = event => {
-    if (isCompact() || (event?.pointerType && event.pointerType !== 'mouse')) return;
-    cancelGroup();
-    groupTimer.current = window.setTimeout(() => setActiveGroup(null), 180);
   };
   const back = () => {
     setMobileLevel(false);
@@ -188,7 +171,7 @@ export default function Header() {
   return <>
     <header className="site-header skinid-header minimal-header">
       <div className="container header-main">
-        <button ref={trigger} className="minimal-menu-trigger" type="button" aria-expanded={isOpen} aria-controls="product-menu" aria-haspopup="dialog" onMouseEnter={open} onMouseLeave={scheduleClose} onClick={openPinned} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); openPinned(); } }}><Icon name="menu" /><span>Menu</span></button>
+        <button ref={trigger} className="minimal-menu-trigger" type="button" aria-expanded={isOpen} aria-controls="product-menu" aria-haspopup="dialog" onClick={openPinned} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); openPinned(); } }}><Icon name="menu" /><span>Menu</span></button>
         <a className="brand" href="/" aria-label="SkinID.vn — Trang chủ"><img src={assetUrl('/images/logo.png')} alt="SkinID" /></a>
         <div className="header-actions">
           <a className="header-compliance" href="/tra-cuu-cong-bo"><Icon name="shield" /><span>Tra cứu công bố</span></a>
@@ -200,20 +183,20 @@ export default function Header() {
     </header>
     {createPortal(<div className={'navigation-layer' + (isOpen ? ' is-open' : '')} inert={!isOpen} aria-hidden={!isOpen}>
       <div className="navigation-backdrop" onClick={() => close()} />
-      <div ref={drawer} id="product-menu" className={'navigation-drawer' + (group ? ' has-submenu' : '') + (mobileLevel ? ' is-sublevel' : '')} role="dialog" aria-modal="true" aria-labelledby="navigation-title" onMouseEnter={cancelClose} onMouseLeave={scheduleClose} onPointerDown={() => { pinned.current = true; }}>
+      <div ref={drawer} id="product-menu" className={'navigation-drawer' + (group ? ' has-submenu' : '') + (mobileLevel ? ' is-sublevel' : '')} role="dialog" aria-modal="true" aria-labelledby="navigation-title" onPointerDown={() => { pinned.current = true; }}>
         <div className="drawer-heading"><div><span className="drawer-eyebrow">SKINID.VN</span><h2 id="navigation-title">Chăm sóc theo cách của bạn</h2></div><button type="button" className="drawer-close" aria-label="Đóng menu" onClick={() => close()}><Icon name="close" /></button></div>
         <div className="drawer-columns">
           <nav className="drawer-primary" aria-label="Khám phá SkinID">
             <div className="drawer-primary-scroll">
             <a className="drawer-all" href="/products" data-first-link onClick={() => close(false)}>Tất cả sản phẩm <span aria-hidden="true">↗</span></a>
             <span className="drawer-eyebrow drawer-section-label">TÌM ĐIỀU PHÙ HỢP</span>
-            {navigationGroups.map((item, index) => <button key={item.id} id={'nav-group-' + item.id} className={'drawer-group' + (activeGroup === item.id ? ' is-active' : '')} type="button" aria-controls="drawer-submenu" aria-expanded={activeGroup === item.id && (!compact || mobileLevel)} onPointerEnter={event => hoverGroup(event, item.id)} onPointerLeave={scheduleGroupClose} onFocus={() => { if (!isCompact()) selectGroup(item.id); }} onClick={() => selectGroup(item.id, true)} onKeyDown={event => { if (event.key === 'ArrowRight') { event.preventDefault(); selectGroup(item.id, true); } }}><span className="drawer-number">0{index + 1}</span><span>{item.title}</span><Icon name="arrow" /></button>)}
+            {navigationGroups.map((item, index) => <button key={item.id} id={'nav-group-' + item.id} className={'drawer-group' + (activeGroup === item.id ? ' is-active' : '')} type="button" aria-controls="drawer-submenu" aria-expanded={activeGroup === item.id && (!compact || mobileLevel)} onFocus={() => { if (!isCompact()) selectGroup(item.id); }} onClick={() => selectGroup(item.id, true)} onKeyDown={event => { if (event.key === 'ArrowRight') { event.preventDefault(); selectGroup(item.id, true); } }}><span className="drawer-number">0{index + 1}</span><span>{item.title}</span><Icon name="arrow" /></button>)}
             <div className="drawer-explore"><span className="drawer-eyebrow">CÙNG SKINID KHÁM PHÁ</span><a href="/khuyen-mai" onClick={() => close(false)}>Khuyến mãi &amp; Voucher <small>Ưu đãi</small> <span aria-hidden="true">↗</span></a><a href="/blog" onClick={() => close(false)}>Góc chăm da &amp; Routine <small>Mới</small> <span aria-hidden="true">↗</span></a><a href="/#featured-products" onClick={(event) => navigateToHomeSection(event, '#featured-products')}>Sản phẩm nổi bật <span aria-hidden="true">↗</span></a><a href="/#skin-advisor" onClick={(event) => navigateToHomeSection(event, '#skin-advisor')}>Chọn theo làn da <span aria-hidden="true">↗</span></a><a href="/#acie-teaser" onClick={(event) => navigateToHomeSection(event, '#acie-teaser')}>Gặp gỡ ACIE <small>Sắp ra mắt</small></a><a href="/skin-analysis" onClick={() => close(false)}>Soi da AI <span aria-hidden="true">↗</span></a></div>
             {compact && <button className="drawer-account" type="button" onClick={() => { close(false); requestAnimationFrame(account); }}><Icon name="user" />Tài khoản của bạn</button>}
             </div>
             <a className="drawer-compliance" href="/tra-cuu-cong-bo" onClick={() => close(false)}><Icon name="shield" /><span>Tra cứu phiếu công bố<small>Thông tin sản phẩm minh bạch</small></span><span aria-hidden="true">↗</span></a>
           </nav>
-          <nav ref={panel} id="drawer-submenu" className="drawer-secondary" aria-label={group?.title || 'Danh mục con'} aria-hidden={!group} onPointerEnter={cancelGroup} onPointerLeave={scheduleGroupClose} onKeyDown={event => { if (event.key === 'ArrowLeft') { event.preventDefault(); back(); } }}>
+          <nav ref={panel} id="drawer-submenu" className="drawer-secondary" aria-label={group?.title || 'Danh mục con'} aria-hidden={!group} onKeyDown={event => { if (event.key === 'ArrowLeft') { event.preventDefault(); back(); } }}>
             <button className="drawer-back" type="button" onClick={back}>← Quay lại menu</button>
             {group && <><span className="drawer-eyebrow">{group.title}</span><h3>{group.note}</h3>
             <div className="drawer-links" key={group.id}>{group.links.map(([label, href]) => <a key={href} href={href} onClick={() => close(false)}>{label}<span aria-hidden="true">↗</span></a>)}</div>

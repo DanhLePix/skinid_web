@@ -10,6 +10,7 @@ function repository(getDocs, loadFixture = async () => ({ CATALOG_FIXTURE: [{ id
   let reads = 0;
   const context = {
     console: { warn() {} }, loadFixture, setAvailableProducts: products => products,
+    publicApiGet: async () => null, mergeS3Products: products => products,
     firebaseServices: { db: {}, sdk: { firestore: {
       collection: () => ({}), getDocs: () => { reads++; return getDocs(); }
     } } }

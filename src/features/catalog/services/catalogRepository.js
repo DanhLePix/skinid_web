@@ -1,5 +1,7 @@
 import { firebaseServices } from '../../../infrastructure/firebase/index.js';
+import { publicApiGet } from '../../../infrastructure/http/apiClient.js';
 import { setAvailableProducts } from './catalogService.js';
+import { mergeS3Products } from './s3Merge.js';
 
 let catalogRequest;
 let refreshRequest;
@@ -28,6 +30,8 @@ export function loadProductCatalog() {
 export function refreshProductCatalog(force = false) {
   if (refreshRequest && !force) return refreshRequest;
   refreshRequest = (async () => {
+    // S3 POS feed (stock, VAT, S3-only products) loads alongside Firestore.
+    const s3Feed = publicApiGet('/products/s3').then(body => (body?.success ? body.products : []));
     const fallback = await loadProductCatalog();
     try {
       const { collection, getDocs } = firebaseServices.sdk.firestore;
@@ -74,7 +78,7 @@ export function refreshProductCatalog(force = false) {
         }
       }
 
-      const products = [...mergedLocals, ...brandNewProducts];
+      const products = mergeS3Products([...mergedLocals, ...brandNewProducts], await s3Feed);
       const catalog = setAvailableProducts(products);
       catalogRequest = Promise.resolve(catalog);
 
@@ -85,7 +89,7 @@ export function refreshProductCatalog(force = false) {
       return catalog;
     } catch (error) {
       console.warn('[SkinID Catalog] Dùng catalog đóng gói:', error.message);
-      return setAvailableProducts(fallback);
+      return setAvailableProducts(mergeS3Products(fallback, await s3Feed));
     }
   })();
   return refreshRequest;

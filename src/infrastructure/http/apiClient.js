@@ -13,6 +13,21 @@ function createApiError(payload, status) {
   return error;
 }
 
+// Public, unauthenticated GET (e.g. the S3 product feed). Returns null on any failure.
+export async function publicApiGet(path, { timeoutMs = 8000 } = {}) {
+  if (isFrontendPreview) return null;
+  try {
+    const response = await fetch(`${runtimeConfig.apiBaseUrl.replace(/\/$/, '')}${path}`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
 export async function apiRequest(path, options = {}) {
   if (isFrontendPreview) return previewApiRequest(path, options);
   const user = auth.currentUser;

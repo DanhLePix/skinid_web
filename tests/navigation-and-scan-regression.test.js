@@ -10,7 +10,9 @@ test('desktop drawer starts without a submenu and reveals it from a level-one it
   const css = read('src/styles/navigation-drawer.css');
 
   assert.match(header, /useState\(null\)/);
-  assert.match(header, /onPointerEnter=\{event => hoverGroup\(event, item\.id\)\}/);
+  // Level-one items open their submenu on click only, never on hover.
+  assert.match(header, /onClick=\{\(\) => selectGroup\(item\.id, true\)\}/);
+  assert.doesNotMatch(header, /hoverGroup|onPointerEnter/);
   assert.match(header, /group \? ' has-submenu' : ''/);
   assert.match(css, /\.navigation-drawer\.has-submenu \{ width:/);
   assert.match(css, /\.navigation-drawer\.has-submenu \.drawer-secondary/);

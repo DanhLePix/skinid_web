@@ -278,7 +278,7 @@ test('S3 Retail Software Integration - Config, Mapping, Token & Fail-Safe', asyn
   };
 
   const issued = await issueInvoiceToS3({ orderId: 'ord_invoice_ok', order: mockBankOrder, env: testEnv, fetchFn: invoiceFetch });
-  assert.equal(issued.success, true);
+  assert.equal(issued.success, true, JSON.stringify(issued));
   assert.equal(issued.s3InvoiceStatus, 'issued');
   assert.equal(issued.verified, true);
   assert.match(issued.s3InvoiceRequestId, /^SKINID-INV-/);
@@ -578,21 +578,25 @@ test('S3 Retail Software Integration - Config, Mapping, Token & Fail-Safe', asyn
     100
   );
 
-  // 11. Branch inventory: POST /Vision/Products/Inventories, and stock shortages block.
+  // 11. Branch inventory: v1.5.2 removed Products/Inventories, stock comes from
+  // GET AllPageV2 (quantity_on_hand at branchId), and stock shortages block.
   resetS3TokenCache();
   const inventoryCalls = [];
   const inventoryFetch = async (url, options = {}) => {
     if (url.includes('/Vision/Accounts/Login/v3')) {
       return { ok: true, status: 200, json: async () => ({ AuthenticationData: { AccessToken: 't' } }) };
     }
-    if (url.includes('/Vision/Products/Inventories')) {
-      inventoryCalls.push({ method: options.method, body: JSON.parse(options.body || '{}') });
+    assert(!url.includes('/Vision/Products/Inventories'), 'API Inventories đã bị bỏ ở v1.5.2');
+    if (url.includes('/Vision/Products/AllPageV2')) {
+      inventoryCalls.push({ method: options.method, url });
       return { ok: true, status: 200, json: async () => ({
-        PageData: [
-          { YS_ProductID: 101, ProductName: 'Serum', QuantityOnHand: 3, NoStockQuantity: false, Active: true },
-          { YS_ProductID: 202, ProductName: 'Voucher', QuantityOnHand: 0, NoStockQuantity: true, Active: true }
+        Data: [
+          { id: 101, name: 'Serum', quantity_on_hand: 3, inventory: true, status: 'active' },
+          // inventory=true with nothing on hand: a product without stock management.
+          { id: 202, name: 'Voucher', quantity_on_hand: 0, inventory: true, status: 'active' },
+          { id: 303, name: 'Kem hết hàng', quantity_on_hand: 0, inventory: false, status: 'active' }
         ],
-        TotalCount: 2
+        Total: 3
       }) };
     }
     return { ok: false, status: 404, json: async () => ({}) };
@@ -600,12 +604,11 @@ test('S3 Retail Software Integration - Config, Mapping, Token & Fail-Safe', asyn
   const inventory = await fetchS3Inventory({ token: 'tok', config: defaultConfig, fetchFn: inventoryFetch });
   assert.equal(inventory.get(101).quantityOnHand, 3);
   assert.equal(inventory.get(101).tracked, true);
-  assert.equal(inventory.get(202).tracked, false, 'NoStockQuantity phải bị loại khỏi kiểm tồn');
-  assert.equal(inventoryCalls[0].method, 'POST', 'Inventories chỉ nhận POST; GET trả 405');
-  assert.equal(inventoryCalls[0].body.BranchId, 9099, 'tồn kho phải đọc theo chi nhánh');
-  // IncludeInactive must default to false: the live API inverts the flag, so true answers
-  // with one inactive row instead of the 56 active products.
-  assert.equal(inventoryCalls[0].body.IncludeInactive, false);
+  assert.equal(inventory.get(202).tracked, false, 'sản phẩm không quản lý tồn phải bị loại khỏi kiểm tồn');
+  assert.equal(inventory.get(303).tracked, true, 'hết hàng thật vẫn phải bị kiểm tồn');
+  assert.equal(inventoryCalls[0].method, 'GET');
+  assert.match(inventoryCalls[0].url, /[?&]branchId=9099\b/, 'tồn kho phải đọc theo chi nhánh');
+  assert.deepEqual(findStockShortages([{ YS_ProductID: 303, QuantitySold: 1 }], inventory).length, 1);
 
   assert.deepEqual(findStockShortages([{ YS_ProductID: 101, QuantitySold: 3 }], inventory), []);
   const shortage = findStockShortages([{ YS_ProductID: 101, QuantitySold: 4 }], inventory);
@@ -628,13 +631,7 @@ test('S3 Retail Software Integration - Config, Mapping, Token & Fail-Safe', asyn
       return { ok: true, status: 200, json: async () => ({ Success: true, SingleData: 919519 }) };
     }
     if (url.includes('/Vision/Products/AllPageV2')) {
-      return catalogResponse([productRow(101, 50)]);
-    }
-    if (url.includes('/Vision/Products/Inventories')) {
-      return { ok: true, status: 200, json: async () => ({
-        PageData: [{ YS_ProductID: 101, ProductName: 'Serum', QuantityOnHand: 1, NoStockQuantity: false, Active: true }],
-        TotalCount: 1
-      }) };
+      return catalogResponse([productRow(101, 1)]);
     }
     if (url.includes('/Vision/Invoices/Save/v2')) {
       saveCalls += 1;

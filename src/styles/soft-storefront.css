@@ -3124,3 +3124,25 @@ select:focus-visible {
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
 }
+
+/* Hết hàng theo tồn kho S3 POS */
+.product-card__sold-out {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(60, 52, 55, .82);
+  color: #fff;
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.product-card__badge-layer .product-card__sold-out { margin-left: auto; }
+.product-card__badge-layer .product-card__discount + .product-card__sold-out { margin-left: 6px; }
+:is(.product-card__cart-button, .product-card__buy-button, .pmodal-buy-now, .pmodal-add-cart):disabled {
+  opacity: .5;
+  cursor: not-allowed;
+  transform: none;
+}
