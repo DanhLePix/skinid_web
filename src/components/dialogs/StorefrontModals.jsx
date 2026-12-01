@@ -12,7 +12,7 @@ const CONSULTATIONS = [
 const POLICIES = {
   shipping: {
     eyebrow: 'Mua hàng an tâm', title: 'Giao hàng & đổi trả',
-    paragraphs: ['Miễn phí vận chuyển toàn quốc cho đơn hàng từ 500.000₫. Sản phẩm lỗi từ nhà sản xuất hoặc tem niêm phong không còn nguyên vẹn được hỗ trợ đổi trong 7 ngày kể từ khi nhận hàng.', 'Vui lòng giữ hóa đơn và quay video khi mở kiện để việc hỗ trợ diễn ra nhanh chóng.']
+    paragraphs: ['Miễn phí vận chuyển toàn quốc cho mọi đơn hàng (trừ giao hỏa tốc). Sản phẩm lỗi từ nhà sản xuất hoặc tem niêm phong không còn nguyên vẹn được hỗ trợ đổi trong 7 ngày kể từ khi nhận hàng.', 'Vui lòng giữ hóa đơn và quay video khi mở kiện để việc hỗ trợ diễn ra nhanh chóng.']
   },
   privacy: {
     eyebrow: 'Quyền riêng tư', title: 'Bảo mật dữ liệu',

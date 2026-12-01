@@ -40,7 +40,7 @@ export const LEGAL_POLICIES = {
       },
       {
         "type": "text",
-        "content": "Thông tin thông báo/đăng ký website thương mại điện tử với Bộ Công Thương: [SỐ / LINK XÁC NHẬN]."
+        "content": "Thông tin thông báo/đăng ký website thương mại điện tử với Bộ Công Thương: đang thực hiện thủ tục thông báo website thương mại điện tử bán hàng tại online.gov.vn; số xác nhận sẽ được cập nhật tại đây sau khi được Bộ Công Thương xác nhận."
       },
       {
         "type": "text",
@@ -56,9 +56,7 @@ export const LEGAL_POLICIES = {
     "seoTitle": "Đơn vị vận hành | SkinID.vn",
     "seoDesc": "Phiên bản 2.0 — Đơn vị vận hành tại SkinID.vn.",
     "status": "current",
-    "pendingFields": [
-      "[SỐ / LINK XÁC NHẬN]"
-    ]
+    "pendingFields": []
   },
   "dieu-khoan-giao-dich": {
     "number": 1,
@@ -101,7 +99,7 @@ export const LEGAL_POLICIES = {
         "blocks": [
           {
             "type": "text",
-            "content": "* Thông báo “Đã tiếp nhận đơn hàng” (email/SMS tự động) chỉ xác nhận hệ thống đã nhận yêu cầu của bạn.\n* Hợp đồng mua bán được xác lập khi SkinID gửi thông báo xác nhận đơn hàng (qua email/SMS/Zalo hoặc khi trạng thái đơn chuyển sang “Đã xác nhận”), hoặc khi đơn được bàn giao cho đơn vị vận chuyển, tùy điều kiện nào đến trước.\n* SkinID xác nhận hoặc thông báo không thể xác nhận đơn trong vòng 24 giờ làm việc kể từ khi tiếp nhận."
+            "content": "* Thông báo “Đã tiếp nhận đơn hàng” (hiển thị ngay trên màn hình kèm mã đơn hàng sau khi bạn bấm đặt hàng) chỉ xác nhận hệ thống đã nhận yêu cầu của bạn.\n* Hợp đồng mua bán được xác lập khi SkinID xác nhận đơn hàng với bạn (nhân viên gọi điện hoặc nhắn Zalo theo số điện thoại bạn cung cấp, hoặc khi trạng thái đơn chuyển sang “Đã xác nhận” trong mục Đơn hàng của tài khoản), hoặc khi đơn được bàn giao cho đơn vị vận chuyển, tùy điều kiện nào đến trước.\n* SkinID xác nhận hoặc thông báo không thể xác nhận đơn trong vòng 24 giờ làm việc kể từ khi tiếp nhận."
           }
         ]
       },
@@ -225,7 +223,7 @@ export const LEGAL_POLICIES = {
           },
           {
             "type": "text",
-            "content": "6. Nhận thông báo “Đã tiếp nhận đơn hàng”, sau đó là thông báo xác nhận đơn theo Mục 1.4."
+            "content": "6. Màn hình hiển thị “Đã tiếp nhận đơn hàng” kèm mã đơn; sau đó nhân viên SkinID gọi điện hoặc nhắn Zalo để xác nhận đơn theo Mục 1.4."
           }
         ]
       },

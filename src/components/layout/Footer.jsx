@@ -70,10 +70,10 @@ export default function Footer() {
             <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-2">Đơn vị chủ quản</h3>
             <span className="text-xs font-bold text-gray-200">CÔNG TY TNHH FIELDMAN</span>
             <span className="text-[11px] text-gray-400">
-              MST: 0319200638 · Cấp ngày: 10/02/2026
+              MST: 0319200638 · Cấp lần đầu: 05/10/2025
             </span>
             <span className="text-[11px] text-gray-400">
-              Nơi cấp: Sở Kế hoạch và Đầu tư TP. Hồ Chí Minh
+              Nơi cấp: Phòng Đăng ký kinh doanh – Sở Tài chính TP. Hồ Chí Minh
             </span>
             <span className="text-[11px] text-gray-400">
               Đại diện pháp luật: <strong className="text-gray-300">Trần Long</strong>
