@@ -52,7 +52,9 @@ test('consumer protections, separate AI consent and financial details survive PD
 
 test('only unresolved PDF fields are flagged and equipment terms retain planned status', () => {
   const operator=policies.find(p=>p.number===0);
-  assert(operator.pendingFields.includes('[SỐ / LINK XÁC NHẬN]'));
+  // Không để ô trống "[...]" hiển thị công khai trên trang đơn vị vận hành khi nộp hồ sơ Bộ Công Thương.
+  assert.equal(operator.pendingFields.length,0);
+  assert(!JSON.stringify(operator.intro).includes('[SỐ / LINK XÁC NHẬN]'));
   for(const p of policies)for(const field of p.pendingFields){assert.match(field,/^\[[^\[\]]+\]$/);assert(!field.includes('"type"'));}
   assert.equal(policies.find(p=>p.number===9).status,'planned');
 });
