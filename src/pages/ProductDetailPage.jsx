@@ -79,7 +79,8 @@ export default function ProductDetailPage() {
 
   const isRilastil = product.brand === 'Rilastil';
   const displayName = productDisplayName(product);
-  const hasDiscount = product.originalPrice && product.originalPrice > product.price;
+  // Boolean(): with originalPrice 0, `0 && …` would render a stray "0" next to the price.
+  const hasDiscount = Boolean(product.originalPrice && product.originalPrice > product.price);
   const discountPercent = hasDiscount ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100) : 0;
   const soldOut = product.inStock === false;
   const stock = Number(product.stockQuantity);

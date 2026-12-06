@@ -131,7 +131,7 @@ export default function ProductDetailModal() {
   }, [closeModal, openModal]);
 
   if (!product) return null;
-  const discounted = product.originalPrice && product.originalPrice > product.price;
+  const discounted = Boolean(product.originalPrice && product.originalPrice > product.price);
   const discount = discounted ? Math.round((1 - product.price / product.originalPrice) * 100) : 0;
   const rawUses = product.uses || product.description || 'Sản phẩm dược mỹ phẩm chuyên sâu chính hãng.';
   const uses = typeof rawUses === 'string' ? rawUses.replace(/[_─—–-]{3,}[\s\S]*/g, '').trim() || rawUses : rawUses;

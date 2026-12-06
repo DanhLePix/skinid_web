@@ -17,7 +17,8 @@ export default function ProductCard({ product, showActions = true, showStockBar 
   const [imageFailed, setImageFailed] = useState(false);
   const [fallbackUsed, setFallbackUsed] = useState(false);
   const displayName = productDisplayName(product);
-  const discounted = product.originalPrice && product.originalPrice > product.price;
+  // Boolean(): with originalPrice 0, `0 && …` would render a stray "0" on the card.
+  const discounted = Boolean(product.originalPrice && product.originalPrice > product.price);
   const discount = discounted ? Math.round((1 - product.price / product.originalPrice) * 100) : 0;
   const image = fallbackUsed ? product.originalImageUrl : assetUrl(product.image, product.brandSlug);
   const soldOut = product.inStock === false;
