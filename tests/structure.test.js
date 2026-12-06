@@ -61,11 +61,13 @@ for (const file of reactComponents) {
     assert(!/<!--[\s\S]*?-->/.test(jsx), `${file}: HTML comments are not valid JSX comments`);
 }
 const reactApp = read('src/pages/HomePage.jsx');
-for (const component of ['Header', 'HeroBanner', 'FeaturedProducts', 'BrandShowcase', 'SkincareRoutine', 'Footer']) {
+// Trang chủ kiểu sàn TMĐT: MarketHome gồm banner, ưu đãi, danh mục, thương hiệu, gợi ý.
+for (const component of ['Header', 'MarketHome', 'MarketTrust', 'SkincareRoutine', 'Footer']) {
     assert.match(reactApp, new RegExp(`<${component} \\/>`), `App must render ${component}`);
 }
-assert(reactApp.indexOf('<FeaturedProducts />') < reactApp.indexOf('<HelpSection />'));
-assert(reactApp.indexOf('<HelpSection />') < reactApp.indexOf('<BrandShowcase />'));
+assert(reactApp.indexOf('<MarketHome />') < reactApp.indexOf('<AcieTeaser />'));
+const marketHome = read('src/components/home/MarketHome.jsx');
+for (const id of ['featured-products', 'brands']) assert(marketHome.includes(`id="${id}"`), `home anchor #${id} must exist`);
 assert(!reactApp.includes('<ProductList />'));
 assert(read('src/pages/ProductsPage.jsx').includes('<ProductCatalog />'));
 const analysisApp = read('src/pages/SkinAnalysisPage.jsx');

@@ -23,6 +23,8 @@ import './styles/combo-name.css';
 import './styles/routine-orbit.css';
 import './styles/promotion-scope.css';
 import './styles/hero-typography.css';
+// Giao diện kiểu sàn TMĐT: nạp sau cùng để ghi đè các lớp cũ ở những chỗ dùng class mk-.
+import './styles/market.css';
 import { initializeAnalytics, installLegacyFirebaseBridge } from './infrastructure/firebase/index.js';
 import { installLegacyRuntimeConfig } from './shared/config/runtime.js';
 

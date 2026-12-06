@@ -3,13 +3,8 @@ import SkincareRoutine from '../components/analysis/SkincareRoutine.jsx';
 import ProductDetailModal from '../features/catalog/ProductDetailModal.jsx';
 import StorefrontModals from '../components/dialogs/StorefrontModals.jsx';
 import AcieTeaser from '../components/home/AcieTeaser.jsx';
-import BrandShowcase from '../components/home/BrandShowcase.jsx';
-import HelpSection from '../components/home/HelpSection.jsx';
-import HeroBanner from '../components/home/HeroBanner.jsx';
-import FlashSaleBanner from '../components/home/FlashSaleBanner.jsx';
-import FeaturedProducts from '../components/home/FeaturedProducts.jsx';
 import HomeBlogTeaser from '../components/home/HomeBlogTeaser.jsx';
-import TrustBenefits from '../components/home/TrustBenefits.jsx';
+import MarketHome, { MarketTrust } from '../components/home/MarketHome.jsx';
 import Footer from '../components/layout/Footer.jsx';
 import Header from '../components/layout/Header.jsx';
 import MobileNav from '../components/layout/MobileNav.jsx';
@@ -63,15 +58,12 @@ export default function HomePage() {
     <>
       <OfferBar revealOnUpScroll />
       <Header />
-      <main id="top" ref={mainRef} className="home-refresh ambient-page-canvas scroll-reveal-root">
-        <HeroBanner />
-        <FlashSaleBanner />
-        <FeaturedProducts />
-        <HelpSection />
-        <BrandShowcase />
+      <main id="top" ref={mainRef} className="mk-page home-refresh scroll-reveal-root">
+        {/* Bố cục kiểu sàn TMĐT: banner, lối tắt, ưu đãi, danh mục, thương hiệu, gợi ý. */}
+        <MarketHome />
         <AcieTeaser />
         <HomeBlogTeaser />
-        <TrustBenefits />
+        <MarketTrust />
       </main>
       <Footer />
       <MobileNav />

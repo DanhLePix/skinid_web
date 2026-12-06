@@ -9,5 +9,5 @@ import usePageMetadata from '../hooks/usePageMetadata.js';
 
 export default function ProductsPage() {
   usePageMetadata({ title: 'Tất cả sản phẩm — SkinID.vn', description: 'Khám phá mỹ phẩm chính hãng. Tìm sản phẩm theo thương hiệu, danh mục và nhu cầu làn da tại SkinID.' });
-  return <><OfferBar /><Header /><main className="products-page"><div className="container catalog-intro"><nav className="catalog-breadcrumb" aria-label="Đường dẫn"><a href="/">Trang chủ</a><span aria-hidden="true">/</span><span>Sản phẩm</span></nav><div className="catalog-intro__content"><h1>Chăm sóc theo <span>cách của bạn.</span></h1><p>Khám phá dược mỹ phẩm từ Rilastil, TWON và D'VAH dành riêng cho làn da của bạn.</p></div></div><ProductCatalog /></main><Footer /><MobileNav /><StorefrontModals /><ProductDetailModal /></>;
+  return <><OfferBar /><Header /><main className="products-page mk-page"><div className="mk-container mk-listing"><nav className="mk-breadcrumb" aria-label="Đường dẫn"><a href="/">Trang chủ</a> › <span aria-current="page">Sản phẩm</span></nav><h1 className="sr-only">Tất cả sản phẩm SkinID</h1><ProductCatalog /></div></main><Footer /><MobileNav /><StorefrontModals /><ProductDetailModal /></>;
 }

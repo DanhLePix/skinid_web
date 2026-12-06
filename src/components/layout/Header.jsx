@@ -44,6 +44,24 @@ export const navigationGroups = [
   }
 ];
 
+// Từ khóa gợi ý dưới ô tìm kiếm và thanh danh mục (bố cục kiểu sàn TMĐT).
+const SEARCH_KEYWORDS = [
+  ['Tẩy trang', '/products?step=cleanser'],
+  ['Kem chống nắng', '/products?step=sunscreen'],
+  ['Da mụn', '/products?benefit=tri-mun-kiem-dau'],
+  ['Cấp ẩm', '/products?benefit=cap-am-chuyen-sau'],
+  ["Nước hoa D'VAH", '/products?brand=dvah']
+];
+const NAV_LINKS = [
+  ['Ưu đãi', '/khuyen-mai'],
+  ['Tất cả sản phẩm', '/products'],
+  ['Rilastil', '/products?brand=rilastil'],
+  ['TWON', '/products?brand=twon'],
+  ["D'VAH", '/products?brand=dvah'],
+  ['Soi da AI', '/skin-analysis'],
+  ['Góc chăm da', '/blog']
+];
+
 function Icon({ name }) {
   const paths = {
     menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
@@ -64,6 +82,12 @@ export default function Header() {
   const [activeGroup, setActiveGroup] = useState(null);
   const [mobileLevel, setMobileLevel] = useState(false);
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 720px)').matches);
+  const [searchText, setSearchText] = useState(() => new URLSearchParams(window.location.search).get('search') || '');
+  const submitSearch = event => {
+    event.preventDefault();
+    const term = searchText.trim();
+    window.location.href = term ? `/products?search=${encodeURIComponent(term)}` : '/products';
+  };
   const trigger = useRef(null);
   const drawer = useRef(null);
   const panel = useRef(null);
@@ -169,17 +193,33 @@ export default function Header() {
   };
 
   return <>
-    <header className="site-header skinid-header minimal-header">
-      <div className="container header-main">
-        <button ref={trigger} className="minimal-menu-trigger" type="button" aria-expanded={isOpen} aria-controls="product-menu" aria-haspopup="dialog" onClick={openPinned} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); openPinned(); } }}><Icon name="menu" /><span>Menu</span></button>
-        <a className="brand" href="/" aria-label="SkinID.vn — Trang chủ"><img src={assetUrl('/images/logo.png')} alt="SkinID" /></a>
-        <div className="header-actions">
-          <a className="header-compliance" href="/tra-cuu-cong-bo"><Icon name="shield" /><span>Tra cứu công bố</span></a>
-          <a className="icon-btn" href="/products#catalog-search" aria-label="Tìm sản phẩm"><Icon name="search" /></a>
-          <button className="icon-btn minimal-account" type="button" aria-label="Tài khoản" onClick={account}><Icon name="user" /></button>
-          <button className="icon-btn cart-button" type="button" aria-label={`Mở giỏ hàng, ${totalItems} sản phẩm`} onClick={toggleCart}><Icon name="bag" /><span id="cart-badge" className={totalItems ? '' : 'opacity-0'}>{totalItems}</span></button>
+    <header className="site-header mk-header">
+      <div className="mk-header__top">
+        <div className="mk-container mk-header__row">
+          <a className="mk-header__brand" href="/" aria-label="SkinID.vn — Trang chủ"><img src={assetUrl('/images/logo.png')} alt="SkinID" /></a>
+          <div className="mk-header__search-wrap">
+            <form className="mk-search" role="search" action="/products" onSubmit={submitSearch}>
+              <label htmlFor="mk-search-input" className="sr-only">Tìm sản phẩm</label>
+              <input id="mk-search-input" name="search" type="search" value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="Tìm sản phẩm, thương hiệu, vấn đề da…" autoComplete="off" />
+              <button type="submit" aria-label="Tìm kiếm"><Icon name="search" /></button>
+            </form>
+            <div className="mk-header__keywords" aria-label="Từ khóa gợi ý">
+              {SEARCH_KEYWORDS.map(([label, href]) => <a key={label} href={href}>{label}</a>)}
+            </div>
+          </div>
+          <div className="mk-header__actions">
+            <button className="mk-header__action" type="button" aria-label="Tài khoản" onClick={account}><Icon name="user" /><span><b>{isAuthenticated ? 'Tài khoản' : 'Đăng nhập'}</b><small>{isAuthenticated ? 'Đơn hàng, hồ sơ' : 'Đăng ký'}</small></span></button>
+            <a className="mk-header__action mk-header__action--compliance" href="/tra-cuu-cong-bo"><Icon name="shield" /><span><b>Tra cứu</b><small>Phiếu công bố</small></span></a>
+            <button className="mk-header__cart cart-button" type="button" aria-label={`Mở giỏ hàng, ${totalItems} sản phẩm`} onClick={toggleCart}><Icon name="bag" /><span id="cart-badge" className={totalItems ? '' : 'opacity-0'}>{totalItems}</span></button>
+          </div>
         </div>
       </div>
+      <nav className="mk-header__nav" aria-label="Danh mục chính">
+        <div className="mk-container mk-header__nav-row">
+          <button ref={trigger} className="minimal-menu-trigger mk-header__menu" type="button" aria-expanded={isOpen} aria-controls="product-menu" aria-haspopup="dialog" onClick={openPinned} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); openPinned(); } }}><Icon name="menu" /><span>Danh mục</span></button>
+          {NAV_LINKS.map(([label, href]) => <a key={label} href={href}>{label}</a>)}
+        </div>
+      </nav>
     </header>
     {createPortal(<div className={'navigation-layer' + (isOpen ? ' is-open' : '')} inert={!isOpen} aria-hidden={!isOpen}>
       <div className="navigation-backdrop" onClick={() => close()} />

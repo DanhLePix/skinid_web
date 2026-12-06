@@ -69,8 +69,9 @@ testCouponLogic().then(() => {
 
   // 4. Product Catalog Price Filter Checks
   assert.match(productCatalog, /PRICE_OPTIONS/);
-  assert.match(productCatalog, /catalog-price-quick-bar/);
-  assert.match(productCatalog, /catalog-price-quick-pill/);
+  // Bố cục kiểu sàn: khoảng giá là một nhóm lọc ở sidebar.
+  assert.match(productCatalog, /name="price"/);
+  assert.match(productCatalog, /options={PRICE_OPTIONS}/);
   assert.match(productCatalog, /under-500k/);
   assert.match(productCatalog, /500k-1000k/);
   assert.match(productCatalog, /over-1000k/);

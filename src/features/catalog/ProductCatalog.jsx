@@ -1,271 +1,124 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import ProductCard from './ProductCard.jsx';
 import { filterProducts, useCatalog } from './index.js';
 import { CATALOG_OPTIONS, normalizeCatalogQuery, readCatalogQuery, updateCatalogQuery } from './catalog.query.mjs';
 
-function ChevronIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>;
-}
-
-function SearchIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>;
-}
-
-function ResetFilterIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v6h6" /></svg>;
-}
-
-function CatalogDropdown({ id, kind, label, value, onChange, sort = false }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef(null);
-  const options = CATALOG_OPTIONS[kind];
-  const selected = options.find(option => option.value === value) || options[0];
-
-  useEffect(() => {
-    const close = event => { if (!rootRef.current?.contains(event.target)) setOpen(false); };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, []);
-
-  return (
-    <div ref={rootRef} className={`catalog-filter-select${sort ? ' catalog-filter-select--sort' : ''}`} data-catalog-dropdown>
-      <div className="catalog-dropdown">
-        <button id={id} className="catalog-dropdown__trigger" type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={`Lọc theo ${label.toLowerCase()}`} onClick={() => setOpen(current => !current)}>
-          <span>{value === 'all' && !sort ? label : selected.label}</span><ChevronIcon />
-        </button>
-        <div className="catalog-dropdown__panel" role="listbox" aria-label={label} hidden={!open}>
-          {options.map(option => (
-            <button key={option.value} className={`catalog-dropdown__option${option.value === value ? ' is-active' : ''}`} type="button" role="option" aria-selected={option.value === value} onClick={() => { onChange(option.value); setOpen(false); }}>
-              <span className="catalog-dropdown__check" aria-hidden="true">✓</span><span>{option.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const PRICE_OPTIONS = [
   { value: 'all', label: 'Tất cả mức giá' },
-  { value: 'under-500k', label: 'Dưới 500k' },
-  { value: '500k-1000k', label: '500k – 1 triệu' },
+  { value: 'under-500k', label: 'Dưới 500.000đ' },
+  { value: '500k-1000k', label: '500.000đ – 1 triệu' },
   { value: 'over-1000k', label: 'Trên 1 triệu' }
 ];
 
-function FilterIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>;
+function inPriceRange(product, range) {
+  const price = Number(product.price);
+  if (range === 'under-500k') return price < 500000;
+  if (range === '500k-1000k') return price >= 500000 && price <= 1000000;
+  if (range === 'over-1000k') return price > 1000000;
+  return true;
 }
 
-function CloseModalIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 6 12 12M18 6 6 18" /></svg>;
+function FilterGroup({ title, name, options, value, onChange, counts }) {
+  return (
+    <fieldset className="mk-filter">
+      <legend>{title}</legend>
+      {options.map(option => (
+        <label key={option.value} className={option.value === value ? 'is-active' : ''}>
+          <input type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} />
+          <span>{option.label}</span>
+          {counts && option.value !== 'all' && <small>{counts[option.value] ?? 0}</small>}
+        </label>
+      ))}
+    </fieldset>
+  );
 }
 
+/**
+ * Trang danh sách kiểu sàn TMĐT: bộ lọc bên trái, thanh sắp xếp, lưới thẻ sản phẩm.
+ * Bộ lọc đọc/ghi tham số URL (brand, step, benefit, price, stock, sort, search) như trước.
+ */
 export default function ProductList() {
   const { products, isReady } = useCatalog();
   const [searchParams, setSearchParams] = useSearchParams();
   const { brand, step, benefit, sort, query } = readCatalogQuery(searchParams);
   const priceRange = searchParams.get('price') || 'all';
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-
-  const activeFilterCount = (brand !== 'all' ? 1 : 0) + (step !== 'all' ? 1 : 0) + (benefit !== 'all' ? 1 : 0) + (priceRange !== 'all' ? 1 : 0);
+  const inStockOnly = searchParams.get('stock') === 'in';
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     const normalized = normalizeCatalogQuery(searchParams);
     if (normalized.changed) setSearchParams(normalized.searchParams, { replace: true });
   }, [searchParams, setSearchParams]);
 
-  const update = (key, value) => {
-    setSearchParams(updateCatalogQuery(searchParams, key, value), { replace: true });
-  };
-
-  const handlePriceChange = (val) => {
-    const next = new URLSearchParams(searchParams);
-    if (!val || val === 'all' || val === priceRange) next.delete('price');
-    else next.set('price', val);
+  const setParam = (key, value, fallback = 'all') => {
+    const next = key in CATALOG_OPTIONS ? updateCatalogQuery(searchParams, key, value) : new URLSearchParams(searchParams);
+    if (!(key in CATALOG_OPTIONS)) {
+      if (!value || value === fallback) next.delete(key);
+      else next.set(key, value);
+    }
     setSearchParams(next, { replace: true });
   };
 
+  const brandCounts = useMemo(() => Object.fromEntries(CATALOG_OPTIONS.brand.map(option => [option.value, filterProducts(products, { brand: option.value }).length])), [products]);
+
   const visibleProducts = useMemo(() => {
-    let filtered = filterProducts(products, { brand, step, benefit, query });
-    if (priceRange === 'under-500k') {
-      filtered = filtered.filter(p => Number(p.price) < 500000);
-    } else if (priceRange === '500k-1000k') {
-      filtered = filtered.filter(p => Number(p.price) >= 500000 && Number(p.price) <= 1000000);
-    } else if (priceRange === 'over-1000k') {
-      filtered = filtered.filter(p => Number(p.price) > 1000000);
-    }
+    let list = filterProducts(products, { brand, step, benefit, query }).filter(product => inPriceRange(product, priceRange));
+    if (inStockOnly) list = list.filter(product => product.inStock !== false);
+    if (sort === 'price-asc') return [...list].sort((a, b) => a.price - b.price);
+    if (sort === 'price-desc') return [...list].sort((a, b) => b.price - a.price);
+    // Nổi bật: hàng còn bán trước, giữ thứ tự catalog trong từng nhóm.
+    return [...list].sort((a, b) => Number(a.inStock === false) - Number(b.inStock === false));
+  }, [products, brand, step, benefit, query, sort, priceRange, inStockOnly]);
 
-    if (sort === 'price-asc') return [...filtered].sort((a, b) => a.price - b.price);
-    if (sort === 'price-desc') return [...filtered].sort((a, b) => b.price - a.price);
-    return filtered;
-  }, [products, brand, step, benefit, query, sort, priceRange]);
-
-  const reset = () => setSearchParams({}, { replace: true });
-  const openProduct = productId => document.dispatchEvent(new CustomEvent('skinid:open-product-detail', { detail: { productId } }));
+  const activeFilters = [brand, step, benefit, priceRange].filter(value => value !== 'all').length + (inStockOnly ? 1 : 0);
+  const reset = () => setSearchParams(query ? { search: query } : {}, { replace: true });
+  const title = query ? `Kết quả cho “${query}”` : (CATALOG_OPTIONS.brand.find(o => o.value === brand && brand !== 'all')?.label || 'Tất cả sản phẩm');
 
   return (
-    <section id="catalog" className="section catalog-section">
-      <div className="container">
-        <label id="catalog-search" className="catalog-search">
-          <span className="catalog-search__icon"><SearchIcon /></span>
-          <span className="sr-only">Tìm sản phẩm</span>
-          <input id="product-search" type="search" value={query} onChange={event => update('search', event.target.value)} placeholder="Tìm sản phẩm, thương hiệu..." />
-        </label>
+    <section id="catalog" className="mk-catalog" aria-label="Danh sách sản phẩm">
+      <div className="mk-catalog__brands" aria-label="Thương hiệu">
+        <span>Thương hiệu:</span>
+        {CATALOG_OPTIONS.brand.filter(o => o.value !== 'all').map(option => (
+          <button key={option.value} type="button" className={brand === option.value ? 'is-active' : ''} aria-pressed={brand === option.value} onClick={() => setParam('brand', brand === option.value ? 'all' : option.value)}>{option.label}</button>
+        ))}
+      </div>
 
-        {/* Mobile Filter & Sort Quick Bar */}
-        <div className="catalog-mobile-quick-bar" aria-label="Bộ lọc nhanh mobile">
-          <button
-            type="button"
-            className={`catalog-mobile-trigger${activeFilterCount > 0 ? ' is-active' : ''}`}
-            onClick={() => setMobileFilterOpen(true)}
-          >
-            <FilterIcon />
-            <span>Bộ lọc</span>
-            {activeFilterCount > 0 && <span className="catalog-mobile-badge">{activeFilterCount}</span>}
+      <div className="mk-catalog__body">
+        <aside className={`mk-catalog__filters${filtersOpen ? ' is-open' : ''}`} aria-label="Bộ lọc sản phẩm">
+          <button type="button" className="mk-catalog__filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(open => !open)}>
+            Bộ lọc{activeFilters ? ` (${activeFilters})` : ''}
           </button>
-          <div className="catalog-mobile-meta">
-            <span className="catalog-mobile-count">{isReady ? `${visibleProducts.length} sản phẩm` : 'Đang tải…'}</span>
-            <CatalogDropdown id="catalog-sort-mobile" kind="sort" label="Sắp xếp" value={sort} onChange={value => update('sort', value)} sort />
+          <div className="mk-catalog__filters-body">
+            <FilterGroup title="Danh mục" name="step" options={CATALOG_OPTIONS.step} value={step} onChange={value => setParam('step', value)} />
+            <FilterGroup title="Khoảng giá" name="price" options={PRICE_OPTIONS} value={priceRange} onChange={value => setParam('price', value)} />
+            <FilterGroup title="Thương hiệu" name="brand" options={CATALOG_OPTIONS.brand} value={brand} onChange={value => setParam('brand', value)} counts={brandCounts} />
+            <FilterGroup title="Nhu cầu làn da" name="benefit" options={CATALOG_OPTIONS.benefit} value={benefit} onChange={value => setParam('benefit', value)} />
+            <label className="mk-filter__toggle"><input type="checkbox" checked={inStockOnly} onChange={() => setParam('stock', inStockOnly ? '' : 'in', '')} /> Chỉ hiện còn hàng</label>
+            {activeFilters > 0 && <button type="button" className="mk-filter__reset" onClick={reset}>Xóa bộ lọc</button>}
           </div>
-        </div>
+        </aside>
 
-        {/* Desktop Price & Toolbar */}
-        <div className="catalog-price-quick-bar" aria-label="Lọc nhanh theo mức giá">
-          <span className="catalog-price-quick-title">Khoảng giá:</span>
-          <div className="catalog-price-quick-pills">
-            {PRICE_OPTIONS.map(opt => (
-              <button
-                key={opt.value}
-                type="button"
-                className={`catalog-price-quick-pill${priceRange === opt.value ? ' is-active' : ''}`}
-                onClick={() => handlePriceChange(opt.value)}
-              >
-                {opt.label}
-              </button>
-            ))}
+        <div className="mk-catalog__main">
+          <div className="mk-catalog__toolbar">
+            <h2>{title} <small id="filter-result-count">{isReady ? `(${visibleProducts.length})` : ''}</small></h2>
+            <div className="mk-catalog__sort" role="group" aria-label="Sắp xếp">
+              {CATALOG_OPTIONS.sort.map(option => (
+                <button key={option.value} type="button" className={sort === option.value ? 'is-active' : ''} aria-pressed={sort === option.value} onClick={() => setParam('sort', option.value)}>{option.label}</button>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="shop-toolbar" aria-label="Bộ lọc và sắp xếp sản phẩm">
-          <div className="catalog-filter-cluster">
-            <CatalogDropdown id="brand-filter-select" kind="brand" label="Thương hiệu" value={brand} onChange={value => update('brand', value)} />
-            <CatalogDropdown id="step-filter-select" kind="step" label="Danh mục" value={step} onChange={value => update('step', value)} />
-            <CatalogDropdown id="benefit-filter-select" kind="benefit" label="Nhu cầu" value={benefit} onChange={value => update('benefit', value)} />
+          <div id="product-grid" className="mk-grid" aria-live="polite" aria-busy={!isReady}>
+            {isReady && visibleProducts.map(product => <ProductCard key={product.id} product={product} />)}
           </div>
-          <div id="filter-result-count" className="catalog-result-count">
-            {isReady ? <><strong>{visibleProducts.length}</strong> sản phẩm</> : 'Đang tải sản phẩm…'}
-          </div>
-          <CatalogDropdown id="catalog-sort" kind="sort" label="Sắp xếp" value={sort} onChange={value => update('sort', value)} sort />
-          <button className="catalog-reset" type="button" onClick={reset}><ResetFilterIcon /><span>Xóa bộ lọc</span></button>
-        </div>
-
-        {/* Product Grid */}
-        <div id="product-grid" aria-live="polite" aria-busy={!isReady}>
-          {isReady && visibleProducts.map(product => <ProductCard key={product.id} product={product} onOpen={openProduct} />)}
           {isReady && visibleProducts.length === 0 && (
-            <div className="col-span-full text-center py-20 px-6 bg-white rounded-2xl border border-gray-200 flex flex-col items-center justify-center">
-              <h2 className="text-base font-semibold text-gray-900">Không tìm thấy sản phẩm phù hợp</h2>
-              <p className="text-xs text-gray-500 mt-2 max-w-md">Bộ lọc hiện tại không có kết quả khớp. Hãy xóa tiêu chí lọc để xem toàn bộ danh mục.</p>
-              <button type="button" className="catalog-reset mt-5" onClick={reset}><ResetFilterIcon /><span>Xóa bộ lọc &amp; Xem tất cả</span></button>
+            <div className="mk-catalog__empty">
+              <h3>Không tìm thấy sản phẩm phù hợp</h3>
+              <p>Hãy bỏ bớt bộ lọc để xem thêm sản phẩm.</p>
+              <button type="button" className="mk-btn" onClick={reset}>Xóa bộ lọc</button>
             </div>
           )}
         </div>
-
-        {/* Mobile Filter Bottom-Sheet Drawer */}
-        {mobileFilterOpen && (
-          <div className="catalog-sheet-backdrop" onClick={(e) => { if (e.target === e.currentTarget) setMobileFilterOpen(false); }}>
-            <div className="catalog-sheet-panel">
-              <div className="catalog-sheet-header">
-                <div className="flex items-center gap-2">
-                  <FilterIcon />
-                  <h3>Bộ lọc sản phẩm</h3>
-                  {activeFilterCount > 0 && <span className="catalog-sheet-badge">{activeFilterCount} đang chọn</span>}
-                </div>
-                <button type="button" className="catalog-sheet-close" onClick={() => setMobileFilterOpen(false)} aria-label="Đóng bộ lọc">
-                  <CloseModalIcon />
-                </button>
-              </div>
-              <div className="catalog-sheet-body">
-                <div className="catalog-sheet-group">
-                  <h4>Khoảng giá</h4>
-                  <div className="catalog-sheet-pills">
-                    {PRICE_OPTIONS.map(opt => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`catalog-sheet-pill${priceRange === opt.value ? ' is-active' : ''}`}
-                        onClick={() => handlePriceChange(opt.value)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="catalog-sheet-group">
-                  <h4>Thương hiệu</h4>
-                  <div className="catalog-sheet-pills">
-                    {CATALOG_OPTIONS.brand.map(opt => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`catalog-sheet-pill${brand === opt.value ? ' is-active' : ''}`}
-                        onClick={() => update('brand', opt.value)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="catalog-sheet-group">
-                  <h4>Danh mục chăm sóc</h4>
-                  <div className="catalog-sheet-pills">
-                    {CATALOG_OPTIONS.step.map(opt => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`catalog-sheet-pill${step === opt.value ? ' is-active' : ''}`}
-                        onClick={() => update('step', opt.value)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="catalog-sheet-group">
-                  <h4>Nhu cầu làn da</h4>
-                  <div className="catalog-sheet-pills">
-                    {CATALOG_OPTIONS.benefit.map(opt => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`catalog-sheet-pill${benefit === opt.value ? ' is-active' : ''}`}
-                        onClick={() => update('benefit', opt.value)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="catalog-sheet-footer">
-                <button
-                  type="button"
-                  className="catalog-sheet-reset"
-                  onClick={() => { reset(); }}
-                >
-                  Thiết lập lại
-                </button>
-                <button
-                  type="button"
-                  className="catalog-sheet-apply"
-                  onClick={() => setMobileFilterOpen(false)}
-                >
-                  Xem {visibleProducts.length} sản phẩm
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </section>
   );
