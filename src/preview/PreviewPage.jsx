@@ -6,7 +6,7 @@ import './preview.css';
 const groups = [
   ['Website công khai', 'guest', [
     ['Trang chủ','/'], ['Danh mục sản phẩm','/products'], ['Chi tiết sản phẩm','/products/twon-sua-tam'],
-    ['Khuyến mãi & combo','/khuyen-mai'], ['Cẩm nang','/blog'], ['Đọc bài viết',`/blog/${DEFAULT_BLOG_ARTICLES[0].id}`],
+    ['Cẩm nang','/blog'], ['Đọc bài viết',`/blog/${DEFAULT_BLOG_ARTICLES[0].id}`],
     ['Soi da AI','/skin-analysis'], ['Thiết bị ACIE','/acie'], ['Tra cứu công bố','/tra-cuu-cong-bo'],
     ['Chính sách PDF V2.0','/thong-tin-don-vi-van-hanh'], ['Trang không tồn tại','/trang-khong-ton-tai']
   ]],

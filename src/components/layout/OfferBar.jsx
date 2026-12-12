@@ -78,7 +78,7 @@ export default function OfferBar({ revealOnUpScroll = false }) {
 
   return (
     <div className={`offer-bar ${revealOnUpScroll ? 'offer-bar--scroll' : ''} ${isVisible ? 'is-visible' : ''}`.trim()} aria-hidden={revealOnUpScroll && !isVisible}>
-      <a href="/khuyen-mai" className="offer-bar__promo-link font-bold hover:underline inline-flex items-center gap-1">Ưu đãi &amp; Voucher hôm nay</a> <span>·</span> Miễn phí giao hàng toàn quốc <span>·</span> Hotline {hotline}
+      <a href="/products?stock=in" className="offer-bar__promo-link font-bold hover:underline inline-flex items-center gap-1">Hàng chính hãng, còn sẵn</a> <span>·</span> Miễn phí giao hàng toàn quốc <span>·</span> Hotline {hotline}
     </div>
   );
 }

@@ -53,7 +53,6 @@ const SEARCH_KEYWORDS = [
   ["Nước hoa D'VAH", '/products?brand=dvah']
 ];
 const NAV_LINKS = [
-  ['Ưu đãi', '/khuyen-mai'],
   ['Tất cả sản phẩm', '/products'],
   ['Rilastil', '/products?brand=rilastil'],
   ['TWON', '/products?brand=twon'],
@@ -231,7 +230,7 @@ export default function Header() {
             <a className="drawer-all" href="/products" data-first-link onClick={() => close(false)}>Tất cả sản phẩm <span aria-hidden="true">↗</span></a>
             <span className="drawer-eyebrow drawer-section-label">TÌM ĐIỀU PHÙ HỢP</span>
             {navigationGroups.map((item, index) => <button key={item.id} id={'nav-group-' + item.id} className={'drawer-group' + (activeGroup === item.id ? ' is-active' : '')} type="button" aria-controls="drawer-submenu" aria-expanded={activeGroup === item.id && (!compact || mobileLevel)} onFocus={() => { if (!isCompact()) selectGroup(item.id); }} onClick={() => selectGroup(item.id, true)} onKeyDown={event => { if (event.key === 'ArrowRight') { event.preventDefault(); selectGroup(item.id, true); } }}><span className="drawer-number">0{index + 1}</span><span>{item.title}</span><Icon name="arrow" /></button>)}
-            <div className="drawer-explore"><span className="drawer-eyebrow">CÙNG SKINID KHÁM PHÁ</span><a href="/khuyen-mai" onClick={() => close(false)}>Khuyến mãi &amp; Voucher <small>Ưu đãi</small> <span aria-hidden="true">↗</span></a><a href="/blog" onClick={() => close(false)}>Góc chăm da &amp; Routine <small>Mới</small> <span aria-hidden="true">↗</span></a><a href="/#featured-products" onClick={(event) => navigateToHomeSection(event, '#featured-products')}>Sản phẩm nổi bật <span aria-hidden="true">↗</span></a><a href="/#skin-advisor" onClick={(event) => navigateToHomeSection(event, '#skin-advisor')}>Chọn theo làn da <span aria-hidden="true">↗</span></a><a href="/#acie-teaser" onClick={(event) => navigateToHomeSection(event, '#acie-teaser')}>Gặp gỡ ACIE <small>Sắp ra mắt</small></a><a href="/skin-analysis" onClick={() => close(false)}>Soi da AI <span aria-hidden="true">↗</span></a></div>
+            <div className="drawer-explore"><span className="drawer-eyebrow">CÙNG SKINID KHÁM PHÁ</span><a href="/blog" onClick={() => close(false)}>Góc chăm da &amp; Routine <small>Mới</small> <span aria-hidden="true">↗</span></a><a href="/#featured-products" onClick={(event) => navigateToHomeSection(event, '#featured-products')}>Sản phẩm nổi bật <span aria-hidden="true">↗</span></a><a href="/#skin-advisor" onClick={(event) => navigateToHomeSection(event, '#skin-advisor')}>Chọn theo làn da <span aria-hidden="true">↗</span></a><a href="/#acie-teaser" onClick={(event) => navigateToHomeSection(event, '#acie-teaser')}>Gặp gỡ ACIE <small>Sắp ra mắt</small></a><a href="/skin-analysis" onClick={() => close(false)}>Soi da AI <span aria-hidden="true">↗</span></a></div>
             {compact && <button className="drawer-account" type="button" onClick={() => { close(false); requestAnimationFrame(account); }}><Icon name="user" />Tài khoản của bạn</button>}
             </div>
             <a className="drawer-compliance" href="/tra-cuu-cong-bo" onClick={() => close(false)}><Icon name="shield" /><span>Tra cứu phiếu công bố<small>Thông tin sản phẩm minh bạch</small></span><span aria-hidden="true">↗</span></a>

@@ -104,7 +104,7 @@ export const DEFAULT_HOME_BLOCKS = {
   ],
   announcement: {
     text: 'Ưu đãi độc quyền SkinID: Miễn phí giao hàng toàn quốc · Phân tích da AI miễn phí',
-    link: '/khuyen-mai',
+    link: '/products',
     active: true
   },
   blockOrder: [

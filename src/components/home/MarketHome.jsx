@@ -6,14 +6,14 @@ import { useCatalog } from '../../features/catalog/index.js';
 
 // Lối tắt dưới banner (bố cục kiểu sàn TMĐT). Nhãn ngắn trong vòng tròn, không dùng emoji.
 const SHORTCUTS = [
-  ['%', 'Ưu đãi', '/khuyen-mai'],
+  ['NEW', 'Còn hàng', '/products?stock=in'],
   ['ALL', 'Tất cả', '/products'],
   ['AI', 'Soi da AI', '/skin-analysis'],
   ['M', 'Da mụn', '/products?benefit=tri-mun-kiem-dau'],
   ['H₂O', 'Cấp ẩm', '/products?benefit=cap-am-chuyen-sau'],
   ['SPF', 'Chống nắng', '/products?step=sunscreen'],
   ['EDP', 'Nước hoa', '/products?brand=dvah'],
-  ['3+', 'Combo quà', '/khuyen-mai']
+  ['BODY', 'TWON', '/products?brand=twon']
 ];
 
 // Ô danh mục: ảnh lấy từ một sản phẩm tiêu biểu của từng bước chăm sóc.
@@ -77,9 +77,9 @@ export default function MarketHome() {
         </Link>
         <div className="mk-hero__side">
           <Link to="/skin-analysis" className="mk-hero__tile mk-hero__tile--dark"><small>MIỄN PHÍ</small><strong>Soi da AI 3 góc</strong><span>Gợi ý routine phù hợp làn da</span></Link>
-          <Link to="/khuyen-mai" className="mk-hero__tile mk-hero__tile--light">
+          <Link to="/products?brand=dvah" className="mk-hero__tile mk-hero__tile--light">
             {imageOf('dvah-tanmaya') && <img src={imageOf('dvah-tanmaya')} alt="" />}
-            <span><small>ƯU ĐÃI</small><strong>Khuyến mãi & voucher</strong><span>Xem mã giảm giá đang áp dụng</span></span>
+            <span><small>NƯỚC HOA</small><strong>D'VAH 10ml</strong><span>5 mùi hương, giao miễn phí</span></span>
           </Link>
         </div>
       </section>

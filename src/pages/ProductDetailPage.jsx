@@ -129,7 +129,6 @@ export default function ProductDetailPage() {
             <div className="mk-pdp__promo">
               <strong>Ưu đãi & dịch vụ</strong>
               <span>Miễn phí giao hàng toàn quốc, thanh toán khi nhận hàng (COD) hoặc chuyển khoản VietQR.</span>
-              <Link to="/khuyen-mai">Xem mã giảm giá đang áp dụng ›</Link>
             </div>
 
             {product.volume && (

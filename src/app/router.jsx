@@ -30,7 +30,8 @@ export const router = createBrowserRouter([
       { index: true, lazy: lazyPage(() => import('../pages/HomePage.jsx')) },
       { path: 'products', lazy: lazyPage(() => import('../pages/ProductsPage.jsx')) },
       { path: 'products/:productSlug', lazy: lazyPage(() => import('../pages/ProductDetailPage.jsx')) },
-      { path: 'khuyen-mai', lazy: lazyPage(() => import('../pages/PromotionsPage.jsx')) },
+      // Trang khuyến mãi đã gỡ (2026-12-12): giữ đường dẫn cũ để link/Google không ra lỗi.
+      { path: 'khuyen-mai', element: <Navigate to="/products" replace /> },
       { path: 'blog', lazy: lazyPage(() => import('../pages/BlogPage.jsx')) },
       { path: 'blog/:postSlug', lazy: lazyPage(() => import('../pages/BlogDetailPage.jsx')) },
       { path: 'goc-cham-da', lazy: lazyPage(() => import('../pages/BlogPage.jsx')) },

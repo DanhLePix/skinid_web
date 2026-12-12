@@ -27,7 +27,6 @@ export default function Footer() {
           <div className="flex flex-col gap-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-white mb-2">Mua sắm &amp; Dịch vụ</h3>
             <a href="/products">Tất cả sản phẩm</a>
-            <a href="/khuyen-mai">Khuyến mãi &amp; Voucher</a>
             <a href="/skin-analysis">Soi da AI 3 góc độ</a>
             <a href="/blog">Cẩm nang Skincare (Blog)</a>
             <a href="/tra-cuu-cong-bo">Tra cứu phiếu công bố CBMP</a>

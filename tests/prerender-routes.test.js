@@ -23,7 +23,7 @@ test('GitHub Pages gets a real file for every SPA route, so it answers 200 inste
     writeFileSync(join(dist, 'index.html'), TEMPLATE);
     const count = prerender(dist);
     assert(count > 50);
-    for (const route of ['products', 'blog', 'khuyen-mai', 'chinh-sach-bao-mat', 'huong-dan-mua-hang', 'tra-cuu-cong-bo', 'privacy']) {
+    for (const route of ['products', 'blog', 'khuyen-mai' /* chuyển hướng sang /products */, 'chinh-sach-bao-mat', 'huong-dan-mua-hang', 'tra-cuu-cong-bo', 'privacy']) {
       assert(existsSync(join(dist, `${route}.html`)), route);
     }
     const products = readFileSync(join(dist, 'products.html'), 'utf8');

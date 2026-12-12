@@ -29,7 +29,6 @@ const clip = (value, max = 160) => {
 // Static pages (path → meta). Account/admin pages load but are kept out of search.
 const STATIC_PAGES = {
   '/products': { title: 'Tất cả sản phẩm — SkinID.vn', desc: 'Dược mỹ phẩm Rilastil, chăm sóc cơ thể TWON và nước hoa D\'VAH chính hãng. Lọc theo bước chăm sóc, nhu cầu làn da và thương hiệu.', priority: '0.9' },
-  '/khuyen-mai': { title: 'Khuyến mãi & Voucher — SkinID.vn', desc: 'Ưu đãi, voucher và combo quà tặng đang áp dụng tại SkinID.vn.', priority: '0.8' },
   '/blog': { title: 'Góc chăm da & Routine — SkinID.vn', desc: 'Cẩm nang chăm sóc da khoa học: routine, hoạt chất và cách chọn dược mỹ phẩm phù hợp.', priority: '0.8' },
   '/goc-cham-da': { title: 'Góc chăm da & Routine — SkinID.vn', desc: 'Cẩm nang chăm sóc da khoa học: routine, hoạt chất và cách chọn dược mỹ phẩm phù hợp.', canonical: '/blog' },
   '/skin-analysis': { title: 'Soi da AI — SkinID.vn', desc: 'Phân tích da AI 3 góc và gợi ý routine dược mỹ phẩm tham khảo dành riêng cho bạn.', priority: '0.8' },
@@ -43,7 +42,7 @@ const STATIC_PAGES = {
 // /profile.html, /skin-analysis.html, /acie.html need no entry: they are the very files
 // written for /profile, /skin-analysis and /acie.
 const REDIRECTS = {
-  '/tin-tuc': '/blog', '/acie-vision': '/acie', '/privacy': '/chinh-sach-bao-mat',
+  '/tin-tuc': '/blog', '/khuyen-mai': '/products', '/acie-vision': '/acie', '/privacy': '/chinh-sach-bao-mat',
   '/shipping': '/chinh-sach-van-chuyen', '/returns': '/chinh-sach-doi-tra',
   '/terms': '/dieu-khoan-giao-dich', '/compliance': '/tra-cuu-cong-bo', '/kiem-chung': '/tra-cuu-cong-bo'
 };
