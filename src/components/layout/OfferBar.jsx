@@ -3,7 +3,7 @@ import { useSystemSettings } from '../../features/system/index.js';
 
 export default function OfferBar({ revealOnUpScroll = false }) {
   const settings = useSystemSettings();
-  const hotline = settings.hotline || '0704.136.862';
+  const hotline = settings.hotline || '0924.093.461';
 
   const [isVisible, setIsVisible] = useState(!revealOnUpScroll);
   const hideTimerRef = useRef(0);

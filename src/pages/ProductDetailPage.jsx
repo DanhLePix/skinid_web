@@ -151,7 +151,7 @@ export default function ProductDetailPage() {
               <button type="button" className="mk-pdp__add" onClick={handleAddToCart} disabled={soldOut}>Thêm vào giỏ</button>
               <button type="button" className="mk-pdp__buy" onClick={handleBuyNow} disabled={soldOut}>{soldOut ? 'Hết hàng' : 'Mua ngay'}</button>
             </div>
-            <a className="mk-pdp__zalo" href="https://zalo.me/0704136862" target="_blank" rel="noreferrer">Tư vấn tình trạng da 1-kèm-1 qua Zalo</a>
+            <a className="mk-pdp__zalo" href="https://zalo.me/0924093461" target="_blank" rel="noreferrer">Tư vấn tình trạng da 1-kèm-1 qua Zalo</a>
           </div>
         </section>
 
