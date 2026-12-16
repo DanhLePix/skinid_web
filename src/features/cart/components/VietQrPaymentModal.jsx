@@ -12,6 +12,12 @@ import {
   launch1TapPayment
 } from '../../../config/bankConfig.js';
 import { useBodyScrollLock } from '../../../shared/hooks/useBodyScrollLock.js';
+import { apiRequest } from '../../../infrastructure/http/apiClient.js';
+
+// SePay báo tiền vào → server đánh dấu đơn "paid". Màn QR hỏi trạng thái định kỳ,
+// báo thành công rồi tự đóng sau AUTO_CLOSE_SECONDS giây.
+const POLL_INTERVAL_MS = 4000;
+const AUTO_CLOSE_SECONDS = 3;
 import './VietQrPaymentModal.css';
 
 const formatPrice = (value) => new Intl.NumberFormat('vi-VN', {
@@ -28,6 +34,34 @@ export default function VietQrPaymentModal({
   const [activeTab, setActiveTab] = useState(() => (isMobileBrowser() ? 'app' : 'qr'));
   const [copiedField, setCopiedField] = useState('');
   const [toastMessage, setToastMessage] = useState('');
+  const [paid, setPaid] = useState(false);
+  const [closeIn, setCloseIn] = useState(AUTO_CLOSE_SECONDS);
+
+  useEffect(() => {
+    if (!isOpen || !orderId || isFrontendPreview || paid) return undefined;
+    // Chuỗi setTimeout: chỉ hỏi lần kế khi lần trước đã trả lời (không chồng request khi mạng chậm).
+    let stopped = false;
+    let timer;
+    const check = async () => {
+      try {
+        const result = await apiRequest(`/orders/${encodeURIComponent(orderId)}/payment-status`, { timeoutMs: 10000 });
+        if (!stopped && result?.paymentStatus === 'paid') { setPaid(true); return; }
+      } catch {
+        // Lỗi mạng tạm thời: thử lại ở lần hỏi sau.
+      }
+      if (!stopped) timer = setTimeout(check, POLL_INTERVAL_MS);
+    };
+    check();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [isOpen, orderId, paid]);
+
+  useEffect(() => {
+    if (!paid) return undefined;
+    setCloseIn(AUTO_CLOSE_SECONDS);
+    const ticks = Array.from({ length: AUTO_CLOSE_SECONDS }, (_, i) => setTimeout(() => setCloseIn(AUTO_CLOSE_SECONDS - i - 1), (i + 1) * 1000));
+    const done = setTimeout(() => { if (onFinish) onFinish(); else onClose?.(); }, AUTO_CLOSE_SECONDS * 1000);
+    return () => { ticks.forEach(clearTimeout); clearTimeout(done); };
+  }, [paid]);
 
   const shortId = getOrderShortCode(orderId);
   const transferDesc = getTransferDescription(orderId);
@@ -111,6 +145,16 @@ export default function VietQrPaymentModal({
           </div>
           <button type="button" className="vietqr-modal-close" onClick={onClose} aria-label="Đóng bảng mã QR">×</button>
         </header>
+
+        {paid && (
+          <div className="vietqr-paid" role="status" aria-live="assertive">
+            <span className="vietqr-paid__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m5 12 4 4 10-10" /></svg>
+            </span>
+            <strong>Đã nhận thanh toán {formatPrice(amount)}</strong>
+            <span>Cảm ơn bạn! Đơn #{shortId} đã được xác nhận. Tự đóng sau {closeIn} giây…</span>
+          </div>
+        )}
 
         {/* Hero Amount Display */}
         <div className="vietqr-hero-card">
@@ -256,7 +300,7 @@ export default function VietQrPaymentModal({
         </div>
 
         <p className="vietqr-subtle-hint">
-          Đơn hàng được hệ thống kiểm tra và cập nhật tự động sau khi nhận được chuyển khoản.
+          {paid ? 'Thanh toán đã được xác nhận tự động.' : 'Đang chờ nhận chuyển khoản… Trang sẽ tự cập nhật ngay khi tiền về tài khoản.'}
         </p>
 
         <div className="vietqr-actions">

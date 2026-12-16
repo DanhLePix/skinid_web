@@ -22,6 +22,7 @@ import { getOrRefreshToken, buildRestockLines, fetchS3Inventory, findStockShorta
 import { getS3Config } from './app/env.js';
 import { getS3StorefrontProducts } from './services/s3Storefront.js';
 import { resolveS3Voucher } from './services/s3Promotions.js';
+import { handleSepayWebhook } from './services/sepayWebhook.js';
 
 const bundledProducts = new Map(SERVER_CATALOG.map(product => [product.id, product]));
 
@@ -205,7 +206,7 @@ async function createOrder(request, env, user) {
       code: couponCode,
       cart: {
         subtotal,
-        items: items.map(item => ({ s3ProductId: item.s3ProductId, categoryId: feed?.get(Number(item.s3ProductId))?.categoryId, lineTotal: item.lineTotal }))
+        items: items.map(item => ({ s3ProductId: item.s3ProductId, categoryId: feed?.get(Number(item.s3ProductId))?.categoryId, lineTotal: item.lineTotal, quantity: item.quantity, unitPrice: item.price }))
       }
     });
     if (s3Voucher && !s3Voucher.ok) throw new ApiError(400, s3Voucher.code, s3Voucher.message);
@@ -213,6 +214,15 @@ async function createOrder(request, env, user) {
 
   if (couponCode && s3Voucher) {
     discountAmount = s3Voucher.discount;
+    // "Giảm giá món": the discount belongs to the lines it was earned on; the S3 sync
+    // sends it per line (ProductPromotions) instead of as an order-level promotion.
+    if (s3Voucher.level === 'line') {
+      const perUnit = new Map(s3Voucher.lines.map(line => [line.s3ProductId, line.unitDiscount]));
+      items.forEach(item => {
+        const unitDiscount = perUnit.get(Number(item.s3ProductId));
+        if (unitDiscount > 0) item.s3PromotionUnitDiscount = unitDiscount;
+      });
+    }
   } else if (couponCode) {
     if (hasFirestore) {
       try {
@@ -322,7 +332,9 @@ async function createOrder(request, env, user) {
     ...(s3Voucher ? {
       s3PromotionId: s3Voucher.promotion.id,
       s3PromotionName: s3Voucher.promotion.name,
-      s3PromotionMinimum: s3Voucher.promotion.minimum
+      s3PromotionMinimum: s3Voucher.promotion.minimum,
+      s3PromotionCode: s3Voucher.promotion.code,
+      s3PromotionLevel: s3Voucher.level === 'line' ? 'line' : 'order'
     } : {}),
     shippingFee,
     total: finalTotal,
@@ -855,6 +867,20 @@ async function cancelOrder(request, env, user, orderId) {
   return json(request, env, { success: true, orderId });
 }
 
+// Màn VietQR hỏi định kỳ: đơn đã được SePay (hoặc nhân viên) xác nhận thanh toán chưa.
+// Chỉ chủ đơn đọc được; chỉ trả trạng thái, không trả dữ liệu khác của đơn.
+async function getOrderPaymentStatus(request, env, user, orderId) {
+  const order = isFirestoreConfigured(env) ? await getDocument(env, `orders/${orderId}`) : devOrdersStore.get(orderId);
+  if (!order || order.userId !== user.sub) throw new ApiError(404, 'order_not_found', 'Không tìm thấy đơn hàng.');
+  return json(request, env, {
+    success: true,
+    orderId,
+    paymentStatus: order.paymentStatus || 'unpaid',
+    paidAt: order.paidAt || null,
+    underpaid: order.sepayUnderpaid === true
+  });
+}
+
 async function listOrders(request, env, user) {
   const hasFirestore = isFirestoreConfigured(env);
   let orders = [];
@@ -1296,7 +1322,8 @@ async function checkS3Coupon(env, url) {
     const s3Id = Number(/^s3-(\d+)$/.exec(line.id)?.[1] || bundledProducts.get(line.id)?.s3ProductId || 0);
     const row = feed?.get(s3Id);
     const price = Number(row?.price ?? bundledProducts.get(line.id)?.price ?? 0);
-    return { s3ProductId: s3Id, categoryId: row?.categoryId, lineTotal: Number.isFinite(price) ? price * line.quantity : 0 };
+    const unitPrice = Number.isFinite(price) ? price : 0;
+    return { s3ProductId: s3Id, categoryId: row?.categoryId, lineTotal: unitPrice * line.quantity, quantity: line.quantity, unitPrice };
   });
   const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
   const result = await resolveS3Voucher({ env, code, cart: { subtotal, items } });
@@ -1312,6 +1339,14 @@ async function handleApi(request, env) {
   if (request.method === 'GET' && url.pathname === '/api/health') return json(request, env, { success: true, service: 'skinid-api', status: 'ok' });
   // Public: check a voucher code against the S3 CTKM for the cart ("Áp dụng" button).
   // Prices come from the same S3 feed checkout uses; checkout re-evaluates on its own.
+  // SePay: tiền vào tài khoản → tự xác nhận đơn chuyển khoản. Xác thực bằng API key
+  // (header "Authorization: Apikey <SEPAY_API_KEY>"), không dùng phiên đăng nhập.
+  if (request.method === 'POST' && url.pathname === '/api/webhooks/sepay') {
+    if (!isFirestoreConfigured(env)) {
+      return new Response(JSON.stringify({ success: false, message: 'Database chưa cấu hình.' }), { status: 503, headers: { 'content-type': 'application/json' } });
+    }
+    return handleSepayWebhook(request, env, { getDocument, runQuery, commitWrites, documentName, encodeFields });
+  }
   if (request.method === 'GET' && url.pathname === '/api/coupons/s3') {
     return json(request, env, await checkS3Coupon(env, url));
   }
@@ -1349,6 +1384,8 @@ async function handleApi(request, env) {
     throw new ApiError(400, 'invalid_service', 'Chỉ hỗ trợ kiểm tra Firebase hoặc S3.');
   }
   if (request.method === 'GET' && url.pathname === '/api/orders') return listOrders(request, env, user);
+  const paymentStatusMatch = url.pathname.match(/^\/api\/orders\/([A-Za-z0-9_-]{8,64})\/payment-status$/);
+  if (request.method === 'GET' && paymentStatusMatch) return getOrderPaymentStatus(request, env, user, paymentStatusMatch[1]);
   if (request.method === 'POST' && url.pathname === '/api/orders') return createOrder(request, env, user);
   const s3ResyncMatch = url.pathname.match(/^\/api\/admin\/orders\/([^/]+)\/resync-s3$/);
   if (request.method === 'POST' && s3ResyncMatch) return resyncOrderToS3(request, env, user, decodeURIComponent(s3ResyncMatch[1]));
@@ -1414,7 +1451,6 @@ function handleSitemapXml(url) {
     { loc: '/', priority: '1.0', changefreq: 'daily' },
     { loc: '/products', priority: '0.9', changefreq: 'daily' },
     { loc: '/skin-analysis', priority: '0.9', changefreq: 'weekly' },
-    { loc: '/khuyen-mai', priority: '0.8', changefreq: 'weekly' },
     { loc: '/blog', priority: '0.8', changefreq: 'daily' },
     { loc: '/goc-cham-da', priority: '0.8', changefreq: 'weekly' },
     { loc: '/tin-tuc', priority: '0.7', changefreq: 'weekly' },
@@ -1684,7 +1720,6 @@ function generateSitemapXml(request, env) {
   const staticRoutes = [
     '',
     'products',
-    'khuyen-mai',
     'blog',
     'skin-analysis',
     'acie',

@@ -424,8 +424,33 @@ export function buildVatRates(catalog) {
     : null;
 }
 
+/** True when the voucher is a "Giảm giá món" CTKM, carried per line (Phụ lục B.3). */
+export function isLinePromotion(order = {}) {
+  return order.s3PromotionLevel === 'line' && Number(order.s3PromotionId) > 0;
+}
+
+/**
+ * Per-line promotion of a "Giảm giá món" order: the per-unit discount and the
+ * ProductPromotions JSON string S3 expects on the line (API 5.9 / 5.12).
+ */
+export function lineProductPromotion(order, item) {
+  const unitDiscount = isLinePromotion(order) ? Math.max(0, Math.round(Number(item?.s3PromotionUnitDiscount) || 0)) : 0;
+  const quantity = Number(item?.quantity || 1);
+  if (!unitDiscount) return { unitDiscount: 0, ProductPromotions: "" };
+  const code = String(order.s3PromotionCode || order.couponCode || '').trim();
+  const name = String(order.s3PromotionName || code).trim();
+  return {
+    unitDiscount,
+    ProductPromotions: JSON.stringify([{ Id: Number(order.s3PromotionId), Code: code, Name: name, DiscountValue: unitDiscount, Quantity: quantity }])
+  };
+}
+
 /** Promotion fields shared by the preorder and the invoice created from it. */
 function voucherPromotionFields(order, promotion) {
+  if (isLinePromotion(order)) {
+    // Line-level CTKM: the discount sits on the lines; only its ID rides here.
+    return { PromotionName: "", PromotionAmount: 0, PromotionDiscount: "0", PromotionDiscountAmount: 0, PromotionIDs: [Number(order.s3PromotionId)] };
+  }
   const voucherDiscount = Math.max(0, Number(order.discountAmount) || 0);
   const voucherLabel = String(order.couponCode || '').trim();
   const id = Number(promotion?.id || order.s3PromotionId || 0);
@@ -449,9 +474,11 @@ export function mapOrderToS3Payload(order, config, customerId = 0, vatRates = nu
   const voucherDiscount = Math.max(0, Number(order.discountAmount) || 0);
   const { PromotionIDs, ...promotionFields } = voucherPromotionFields(order, promotion);
 
+  const linePromotion = isLinePromotion(order);
   const preOrderItems = (order.items || []).map((item, index) => {
     const unitPrice = Number(item.price || item.unitPrice || 0);
     const quantity = Number(item.quantity || 1);
+    const { unitDiscount, ProductPromotions } = lineProductPromotion(order, item);
     const productId = Number(item.s3ProductId || item.skuNumber || 0);
     if (!Number.isSafeInteger(productId) || productId <= 0) {
       throw new Error(`Chưa ánh xạ mã S3 cho sản phẩm ${item.productId || item.sku || item.name || index}.`);
@@ -488,7 +515,8 @@ export function mapOrderToS3Payload(order, config, customerId = 0, vatRates = nu
       IsChangedPrice: false,
       UOMs: null,
       Promotions: null,
-      ...mapPreOrderLineVat(productId, unitPrice * quantity, vatRates)
+      ProductPromotions,
+      ...mapPreOrderLineVat(productId, (unitPrice - unitDiscount) * quantity, vatRates)
     };
   });
 
@@ -509,7 +537,8 @@ export function mapOrderToS3Payload(order, config, customerId = 0, vatRates = nu
       // is still deducted exactly once (632000 - 133000 = 499000). Splitting the same
       // amount across both fields charged it twice (632000 - 133000 - 133000 = 366000).
       InvoiceDiscount: 0,
-      TotalAmount: totals.gross,
+      // v1.5.2: TotalAmount is after line promotions ("Giảm giá món"), before order-level ones.
+      TotalAmount: linePromotion ? totals.net : totals.gross,
       InvoiceAmount: totals.net,
       CustomerReceived: order.paymentStatus === 'paid' ? totals.net : 0,
       Notes: `[SkinID Đơn: #${orderId.slice(0, 8)}] ${order.note || ''} | ${isBankTransfer ? 'Vietcombank 1063583549' : 'COD'}`.trim(),
@@ -518,7 +547,7 @@ export function mapOrderToS3Payload(order, config, customerId = 0, vatRates = nu
       ...promotionFields,
       NgayLayHang: null,
       HadChangedProductPrice: false,
-      HadDiscountProduct: Number(order.discountAmount || 0) > 0,
+      HadDiscountProduct: !linePromotion && Number(order.discountAmount || 0) > 0,
       VAT: 0,
       VATTaxAmount: 0
     },
@@ -558,7 +587,9 @@ export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRat
     throw new Error(`Đơn ${orderId} không có sản phẩm để xuất hoá đơn.`);
   }
 
-  const lineDiscounts = allocateVoucherLines(sourceItems, discount);
+  const linePromotion = isLinePromotion(order);
+  // "Giảm giá món" is already per line (ProductPromotions); nothing to spread.
+  const lineDiscounts = linePromotion ? sourceItems.map(() => 0) : allocateVoucherLines(sourceItems, discount);
 
   const items = sourceItems.map((item, index) => {
     const unitPrice = Number(item.price || item.unitPrice || 0);
@@ -573,10 +604,11 @@ export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRat
       ? `[${code}] ${rawName}`.slice(0, 200)
       : rawName.slice(0, 200);
     const lineDiscount = Math.max(0, Math.round(lineDiscounts[index] || 0));
+    const { unitDiscount, ProductPromotions } = lineProductPromotion(order, item);
     // VAT is extracted from the amount after the voucher either way (Phụ lục B: an
     // order-level promotion is taken off before VAT); only where the voucher is shown
     // differs — line Discount for a standalone invoice, Promotion* when from a preorder.
-    const lineNet = unitPrice * quantity - lineDiscount;
+    const lineNet = unitPrice * quantity - lineDiscount - unitDiscount * quantity;
 
     return {
       YS_ProductID: productId,
@@ -592,6 +624,8 @@ export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRat
       ProductName: productName,
       UOMDisplay: "Cái",
       ImageUrl: item.imageUrl || "",
+      Promotions: null,
+      ProductPromotions,
       ...mapLineVat(productId, lineNet, vatRates)
     };
   });
@@ -623,14 +657,14 @@ export function mapOrderToS3InvoicePayload(order, config, customerId = 0, vatRat
     Cashier: cashierId,
     CustomerId: resolvedCustomerId,
     InvoiceAmount: total,
-    TotalAmount: gross,
+    TotalAmount: linePromotion ? total : gross,
     // Standalone: the voucher rides on Items[].Discount (allocated above) so the e-invoice
     // prints a per-line "Giảm giá"; the Promotion* block stays empty, because S3 subtracts
     // it independently and sending both would deduct the voucher twice.
     // From a preorder: the voucher is the preorder's CTKM (Promotion* + PromotionIDs) and
     // the lines carry no discount. Either way the voucher name stays readable in Notes.
     InvoiceDiscount: "0",
-    ...(fromPreOrder
+    ...(fromPreOrder || linePromotion
       ? voucherPromotionFields(order)
       : { PromotionName: "", PromotionAmount: 0, PromotionDiscount: "0", PromotionDiscountAmount: 0, PromotionIDs: [] }),
     Notes: `[SkinID Đơn: #${orderId.slice(0, 8)}] ${order.note || ''}${voucherLabel ? ` | Voucher ${voucherLabel}` : ''} | ${isBankTransfer ? 'Vietcombank 1063583549' : 'COD'}`.trim(),

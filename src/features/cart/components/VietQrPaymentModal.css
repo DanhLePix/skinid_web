@@ -536,3 +536,10 @@
     height: 180px;
   }
 }
+
+/* SePay: thông báo đã nhận thanh toán, hiện trên cùng rồi tự đóng modal. */
+.vietqr-paid { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; margin: 0 0 14px; padding: 18px 16px; border-radius: 14px; background: #ecfdf3; border: 1px solid #abefc6; color: #05603a; }
+.vietqr-paid strong { font-size: 1.05rem; }
+.vietqr-paid span { font-size: .85rem; }
+.vietqr-paid__icon { width: 44px; height: 44px; border-radius: 50%; background: #12b76a; color: #fff; display: flex; align-items: center; justify-content: center; }
+.vietqr-paid__icon svg { width: 24px; height: 24px; }

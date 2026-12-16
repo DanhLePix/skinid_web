@@ -159,9 +159,9 @@ test('CTKM discount follows S3 rules: amount/percent, minimum, cap, tiers, produ
   const cart = { subtotal: 630000, items: [{ s3ProductId: 1800412, categoryId: 7, lineTotal: 177000 }, { s3ProductId: 1800406, categoryId: 5, lineTotal: 453000 }] };
   const base = { Code: 'TANMAYA499', PromotionType: 1, ProductTypeApply: 1 };
 
-  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 0, DiscountValue: 50000 }, cart), { ok: true, discount: 50000 });
-  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 1, DiscountValue: 10, MaxDiscountValue: 40000 }, cart), { ok: true, discount: 40000 });
-  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 1, DiscountValue: 10 }, cart), { ok: true, discount: 63000 });
+  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 0, DiscountValue: 50000 }, cart), { ok: true, discount: 50000, level: 'order' });
+  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 1, DiscountValue: 10, MaxDiscountValue: 40000 }, cart), { ok: true, discount: 40000, level: 'order' });
+  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 1, DiscountValue: 10 }, cart), { ok: true, discount: 63000, level: 'order' });
   const short = evaluateS3Promotion({ ...base, DiscountType: 0, DiscountValue: 50000, MinimumCanApplyDiscount: 700000 }, cart);
   assert.equal(short.ok, false);
   assert.equal(short.code, 'coupon_min_order');
@@ -173,7 +173,7 @@ test('CTKM discount follows S3 rules: amount/percent, minimum, cap, tiers, produ
     { PriceRange: 600000, DiscountType: 1, DiscountValue: 10 },
     { PriceRange: 1000000, DiscountType: 0, DiscountValue: 150000 }
   ] };
-  assert.deepEqual(evaluateS3Promotion(tiers, cart), { ok: true, discount: 63000 });
+  assert.deepEqual(evaluateS3Promotion(tiers, cart), { ok: true, discount: 63000, level: 'order' });
   assert.equal(evaluateS3Promotion(tiers, { ...cart, subtotal: 100000 }).ok, false);
 
   // Scope by product / group: the cart must contain one of them.
@@ -182,7 +182,7 @@ test('CTKM discount follows S3 rules: amount/percent, minimum, cap, tiers, produ
   assert.equal(evaluateS3Promotion({ ...base, ProductTypeApply: 2, DiscountValue: 10000, CategoriesApplies: [{ Value: 7 }] }, cart).ok, true);
 
   // Line-level promotions are not turned into an order discount.
-  assert.equal(evaluateS3Promotion({ ...base, PromotionType: 2 }, cart).code, 'coupon_unsupported');
+  assert.equal(evaluateS3Promotion({ ...base, PromotionType: 3 }, cart).code, 'coupon_unsupported');
   // Never more than the goods total.
-  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 0, DiscountValue: 9000000 }, cart), { ok: true, discount: 630000 });
+  assert.deepEqual(evaluateS3Promotion({ ...base, DiscountType: 0, DiscountValue: 9000000 }, cart), { ok: true, discount: 630000, level: 'order' });
 });

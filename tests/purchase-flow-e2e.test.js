@@ -306,6 +306,31 @@ test('E2E luồng mua: mã khớp CTKM S3 được giảm theo S3 và lưu ID CT
   assert.equal(refusing.orderIds().length, 0);
 });
 
+// 4d. CTKM "Giảm giá món": tiền giảm gắn vào từng dòng để đơn đặt gửi ProductPromotions.
+test('E2E luồng mua: CTKM Giảm giá món lưu tiền giảm trên từng dòng hàng', async () => {
+  const seen = [];
+  const backend = createBackend({
+    resolveS3Voucher: async ({ code, cart }) => {
+      seen.push(cart.items.map(item => ({ id: item.s3ProductId, quantity: item.quantity, unitPrice: item.unitPrice })));
+      return {
+        found: true, ok: true, discount: 175000, level: 'line',
+        lines: [{ s3ProductId: 1808964, unitDiscount: 87500, quantity: 2 }],
+        promotion: { id: 895, name: 'Tanmaya 89.500đ', minimum: 0, code }
+      };
+    }
+  });
+  const { response, body } = await placeOrder(backend, { couponCode: 'tanmaya895', idempotencyKey: 'idemp_s3_item_discount' });
+  assert.equal(response.status, 201, JSON.stringify(body));
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), [[{ id: 1808964, quantity: 2, unitPrice: 450000 }]]);
+  const order = backend.db.get(`orders/${body.orderId}`);
+  assert.equal(order.discountAmount, 175000);
+  assert.equal(order.total, 725000);
+  assert.equal(order.s3PromotionId, 895);
+  assert.equal(order.s3PromotionLevel, 'line');
+  assert.equal(order.s3PromotionCode, 'TANMAYA895');
+  assert.equal(order.items[0].s3PromotionUnitDiscount, 87500);
+});
+
 // 4b. Giá bán lấy từ S3 POS: catalog/Firestore (vd. giá flash sale 89.500đ) không quyết định tiền thu.
 test('E2E luồng mua: server thu tiền theo giá S3 và từ chối sản phẩm S3 đã ngừng bán', async () => {
   const s3Feed = rows => async () => ({ status: 200, body: { success: true, products: rows } });

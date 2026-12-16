@@ -7,14 +7,16 @@
  * the CTKM ID then rides on the preorder (PromotionIDs), so S3 counts the usage and
  * carries the promotion onto the sales invoice and the e-invoice.
  *
- * Supported: order-level promotions — 1 "Giảm giá tổng hóa đơn" and 7 "Giảm lũy kế".
- * Line-level types (2, 3, 4, 10) are refused with a clear message instead of being
- * mis-applied as an order discount.
+ * Supported: order-level promotions — 1 "Giảm giá tổng hóa đơn" and 7 "Giảm lũy kế" —
+ * and the line-level type 2 "Giảm giá món" (each unit of a listed product is discounted;
+ * the result is sent per line in ProductPromotions, Phụ lục B.3). The other line-level
+ * types (3, 4, 10) are refused with a clear message instead of being mis-applied.
  */
 import { getS3Config } from '../app/env.js';
 import { findS3Promotion, getOrRefreshToken } from './s3Service.js';
 
 const ORDER_LEVEL_TYPES = new Set([1, 7]);
+const ITEM_DISCOUNT_TYPE = 2;
 
 const vnd = value => `${Math.round(value).toLocaleString('vi-VN')}đ`;
 
@@ -26,12 +28,16 @@ function amountOff(discountType, discountValue, base) {
 
 /**
  * Evaluate one CTKM (raw API 5.6 row) for a cart.
- * cart.items: [{ s3ProductId, categoryId, lineTotal }], cart.subtotal: goods total (VAT incl.).
- * Returns { ok: true, discount } or { ok: false, code, message }.
+ * cart.items: [{ s3ProductId, categoryId, lineTotal, quantity?, unitPrice? }],
+ * cart.subtotal: goods total (VAT incl.).
+ * Returns { ok: true, discount, level: 'order' } or, for "Giảm giá món",
+ * { ok: true, discount, level: 'line', lines: [{ s3ProductId, unitDiscount, quantity }] };
+ * otherwise { ok: false, code, message }.
  */
 export function evaluateS3Promotion(promo, { subtotal = 0, items = [] } = {}) {
   const code = String(promo?.Code || '').trim();
   const type = Number(promo?.PromotionType);
+  if (type === ITEM_DISCOUNT_TYPE) return evaluateItemDiscount(promo, items, code);
   if (!ORDER_LEVEL_TYPES.has(type)) {
     return { ok: false, code: 'coupon_unsupported', message: `Mã "${code}" là khuyến mãi theo sản phẩm, chỉ áp dụng tại cửa hàng.` };
   }
@@ -78,7 +84,33 @@ export function evaluateS3Promotion(promo, { subtotal = 0, items = [] } = {}) {
   if (discount <= 0) {
     return { ok: false, code: 'coupon_not_applicable', message: `Mã "${code}" không giảm được cho đơn hàng này.` };
   }
-  return { ok: true, discount };
+  return { ok: true, discount, level: 'order' };
+}
+
+/**
+ * Type 2 "Giảm giá món" (Phụ lục B.2): every unit of a product named in ProductApplies[]
+ * (ProductCondition; a product group when ProductTypeApply = 2) is discounted by that
+ * entry's DiscountType/DiscountValue. No MaxDiscountValue; a unit never goes below 0.
+ */
+function evaluateItemDiscount(promo, items, code) {
+  const byGroup = Number(promo?.ProductTypeApply) === 2;
+  const entries = Array.isArray(promo?.ProductApplies) ? promo.ProductApplies : [];
+  const lines = [];
+  for (const item of items) {
+    const quantity = Math.max(0, Math.floor(Number(item?.quantity) || 0));
+    const unitPrice = Number(item?.unitPrice ?? (quantity ? Number(item?.lineTotal) / quantity : 0)) || 0;
+    if (!quantity || unitPrice <= 0) continue;
+    const key = Number(byGroup ? item?.categoryId : item?.s3ProductId);
+    const entry = key > 0 && entries.find(candidate => Number(candidate?.ProductCondition?.ID) === key);
+    if (!entry) continue;
+    const unitDiscount = Math.min(unitPrice, amountOff(entry.DiscountType, entry.DiscountValue, unitPrice));
+    if (unitDiscount > 0) lines.push({ s3ProductId: Number(item.s3ProductId), unitDiscount, quantity });
+  }
+  if (!lines.length) {
+    return { ok: false, code: 'coupon_not_applicable', message: `Mã "${code}" không áp dụng cho các sản phẩm trong giỏ hàng.` };
+  }
+  const discount = lines.reduce((sum, line) => sum + line.unitDiscount * line.quantity, 0);
+  return { ok: true, discount, level: 'line', lines };
 }
 
 /**
