@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { assetUrl } from '../../assets/index.js';
 import ProductCard from '../../features/catalog/ProductCard.jsx';
@@ -39,6 +39,96 @@ const TRUST = [
   ['Tư vấn da miễn phí', 'Soi da AI & chuyên viên']
 ];
 
+// Banner chính: 3 slide tự chuyển, mỗi slide một thương hiệu với 3 ảnh sản phẩm chuyển động.
+const HERO_SLIDES = [
+  {
+    brand: 'rilastil',
+    kicker: 'DƯỢC MỸ PHẨM Ý · RILASTIL',
+    title: 'Chăm da theo cách của bạn',
+    text: 'Giá đã gồm VAT, giao miễn phí toàn quốc, thanh toán khi nhận hàng.',
+    images: ['rilastil-2067', 'rilastil-2103', 'rilastil-1856']
+  },
+  {
+    brand: 'twon',
+    kicker: 'CHĂM SÓC CƠ THỂ · TWON',
+    title: 'Da mịn thơm hương nước hoa',
+    text: 'Sữa tắm, kem body và kem ủ trắng dưỡng sáng da mỗi ngày.',
+    images: ['twon-sua-tam', 'twon-body-lotion', 'twon-kem-u-trang']
+  },
+  {
+    brand: 'dvah',
+    kicker: "NƯỚC HOA 10ML · D'VAH",
+    title: 'Mùi hương riêng, nhỏ gọn mang theo',
+    text: '5 mùi hương an toàn cho da, lưu hương lâu, giao miễn phí.',
+    images: ['dvah-tanmaya', 'dvah-rakta', 'dvah-sarika']
+  }
+];
+const HERO_INTERVAL = 5000;
+
+function HeroCarousel({ imageOf }) {
+  const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const reduceMotion = useMemo(
+    () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    []
+  );
+
+  useEffect(() => {
+    if (paused || reduceMotion) return undefined;
+    const timer = setTimeout(() => setActive((i) => (i + 1) % HERO_SLIDES.length), HERO_INTERVAL);
+    return () => clearTimeout(timer);
+  }, [active, paused, reduceMotion]);
+
+  return (
+    <div
+      className="mk-hero__carousel"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
+      {HERO_SLIDES.map((slide, index) => {
+        const isActive = index === active;
+        const Heading = index === 0 ? 'h1' : 'h2';
+        return (
+          <Link
+            key={slide.brand}
+            to={`/products?brand=${slide.brand}`}
+            className={`mk-hero__main mk-hero__slide mk-hero__slide--${slide.brand}${isActive ? ' is-active' : ''}`}
+            aria-hidden={!isActive}
+            tabIndex={isActive ? 0 : -1}
+          >
+            <span className="mk-hero__copy">
+              <span className="mk-hero__kicker">{slide.kicker}</span>
+              <Heading className="mk-hero__title">{slide.title}</Heading>
+              <span className="mk-hero__text">{slide.text}</span>
+              <span className="mk-btn">Mua ngay</span>
+            </span>
+            <span className="mk-hero__art" aria-hidden="true">
+              {slide.images.map((id, i) => imageOf(id) && (
+                <span key={id} className={`mk-hero__float mk-hero__float--${i}`}><img src={imageOf(id)} alt="" /></span>
+              ))}
+            </span>
+          </Link>
+        );
+      })}
+      <div className="mk-hero__dots" role="tablist" aria-label="Chọn banner">
+        {HERO_SLIDES.map((slide, index) => (
+          <button
+            key={slide.brand}
+            type="button"
+            role="tab"
+            aria-selected={index === active}
+            aria-label={slide.kicker}
+            className={index === active ? 'is-active' : ''}
+            onClick={() => setActive(index)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function CheckIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>;
 }
@@ -66,15 +156,7 @@ export default function MarketHome() {
   return (
     <div className="mk-container mk-home">
       <section className="mk-hero" aria-label="Nổi bật">
-        <Link to="/products?brand=rilastil" className="mk-hero__main">
-          <span className="mk-hero__copy">
-            <span className="mk-hero__kicker">DƯỢC MỸ PHẨM Ý · RILASTIL</span>
-            <h1 className="mk-hero__title">Chăm da theo cách của bạn</h1>
-            <span className="mk-hero__text">Giá đã gồm VAT, giao miễn phí toàn quốc, thanh toán khi nhận hàng.</span>
-            <span className="mk-btn">Mua ngay</span>
-          </span>
-          {imageOf('rilastil-2067') && <img src={imageOf('rilastil-2067')} alt="" />}
-        </Link>
+        <HeroCarousel imageOf={imageOf} />
         <div className="mk-hero__side">
           <Link to="/skin-analysis" className="mk-hero__tile mk-hero__tile--dark"><small>MIỄN PHÍ</small><strong>Soi da AI 3 góc</strong><span>Gợi ý routine phù hợp làn da</span></Link>
           <Link to="/products?brand=dvah" className="mk-hero__tile mk-hero__tile--light">

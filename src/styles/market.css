@@ -110,6 +110,37 @@
 .mk-btn { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; background: var(--mk-cta); color: #fff; font-weight: 800; padding: 12px 22px; border-radius: 10px; text-decoration: none; border: 0; cursor: pointer; font: inherit; }
 .mk-btn:hover { background: var(--mk-rose-dark); color: #fff; }
 .mk-hero__main img { width: 240px; height: 240px; object-fit: contain; flex: none; }
+/* Banner 3 slide: các slide xếp chồng trong cùng ô lưới, slide đang chọn hiện mờ dần vào. */
+.mk-hero__carousel { position: relative; display: grid; border-radius: var(--mk-radius); overflow: hidden; }
+.mk-hero__slide { grid-area: 1 / 1; opacity: 0; visibility: hidden; transform: translateX(24px); transition: opacity .6s ease, transform .6s ease, visibility 0s linear .6s; }
+.mk-hero__slide.is-active { opacity: 1; visibility: visible; transform: none; transition: opacity .6s ease, transform .6s ease, visibility 0s; }
+.mk-hero__slide--twon { background: #F1F6F3; }
+.mk-hero__slide--dvah { background: #F6F0FA; }
+.mk-hero__slide .mk-hero__copy > * { opacity: 0; transform: translateY(12px); }
+.mk-hero__slide.is-active .mk-hero__copy > * { animation: mk-hero-rise .55s ease forwards; }
+.mk-hero__slide.is-active .mk-hero__copy > :nth-child(2) { animation-delay: .08s; }
+.mk-hero__slide.is-active .mk-hero__copy > :nth-child(3) { animation-delay: .16s; }
+.mk-hero__slide.is-active .mk-hero__copy > :nth-child(4) { animation-delay: .24s; }
+.mk-hero__art { position: relative; width: 300px; height: 240px; flex: none; }
+.mk-hero__float { position: absolute; display: block; opacity: 0; }
+.mk-hero__float img, .mk-hero__main .mk-hero__float img { width: 100%; height: 100%; object-fit: contain; border-radius: 12px; filter: drop-shadow(0 10px 14px rgba(40, 35, 38, .14)); }
+.mk-hero__float--0 { width: 170px; height: 210px; left: 65px; top: 10px; z-index: 2; }
+.mk-hero__float--1 { width: 120px; height: 150px; left: 0; top: 70px; z-index: 1; }
+.mk-hero__float--2 { width: 120px; height: 150px; right: 0; top: 60px; z-index: 1; }
+.mk-hero__slide.is-active .mk-hero__float { animation: mk-hero-in .7s cubic-bezier(.2, .8, .2, 1) forwards, mk-hero-bob 4s ease-in-out .7s infinite; }
+.mk-hero__slide.is-active .mk-hero__float--1 { animation-delay: .15s, .85s; animation-duration: .7s, 4.6s; }
+.mk-hero__slide.is-active .mk-hero__float--2 { animation-delay: .3s, 1s; animation-duration: .7s, 5.2s; }
+@keyframes mk-hero-rise { to { opacity: 1; transform: none; } }
+@keyframes mk-hero-in { from { opacity: 0; transform: translateY(30px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes mk-hero-bob { 0%, 100% { opacity: 1; transform: translateY(0) rotate(0); } 50% { opacity: 1; transform: translateY(-10px) rotate(-2deg); } }
+.mk-hero__dots { position: absolute; left: 40px; bottom: 16px; display: flex; gap: 8px; z-index: 3; }
+.mk-hero__dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: rgba(40, 35, 38, .22); cursor: pointer; transition: width .3s ease, background .3s ease; }
+.mk-hero__dots button.is-active { width: 24px; background: var(--mk-cta); }
+@media (prefers-reduced-motion: reduce) {
+  .mk-hero__slide, .mk-hero__slide.is-active { transition: none; transform: none; }
+  .mk-hero__slide .mk-hero__copy > *, .mk-hero__float { opacity: 1; transform: none; }
+  .mk-hero__slide.is-active .mk-hero__copy > *, .mk-hero__slide.is-active .mk-hero__float { animation: none; }
+}
 .mk-hero__side { display: flex; flex-direction: column; gap: 12px; }
 .mk-hero__tile { flex: 1; border-radius: var(--mk-radius); padding: 18px 22px; display: flex; align-items: center; gap: 12px; text-decoration: none; }
 .mk-hero__tile--dark { background: var(--mk-ink); color: #fff; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; }
@@ -244,6 +275,11 @@
   .mk-hero__main { padding: 24px; min-height: 0; }
   .mk-hero__main img { width: 120px; height: 120px; }
   .mk-hero__title { font-size: 28px; }
+  .mk-hero__slide { padding-bottom: 36px; }
+  .mk-hero__art { width: 130px; height: 150px; }
+  .mk-hero__float--0 { width: 90px; height: 120px; left: 20px; top: 10px; }
+  .mk-hero__float--1, .mk-hero__float--2 { width: 60px; height: 80px; top: 60px; }
+  .mk-hero__dots { left: 24px; bottom: 14px; }
   .mk-trust__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mk-section { padding: 14px; }
   .mk-catalog__body { flex-direction: column; align-items: stretch; }
