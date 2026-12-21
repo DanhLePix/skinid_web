@@ -7,6 +7,7 @@ import {
   DEFAULT_HOME_BLOCKS,
   DEFAULT_SYSTEM_SETTINGS
 } from '../../../data/siteContent.js';
+import { HERO_SLIDE_LIMIT, normalizeHeroSlide, normalizeHeroSlides } from '../../../data/heroSlides.js';
 
 // Nội dung mặc định sống ở src/data/siteContent.js để backend (Supabase seed)
 // đọc được cùng nguồn. Re-export giữ nguyên API cũ cho các consumer hiện có.
@@ -265,10 +266,41 @@ export async function fetchHomePageBlocks() {
   return { ...DEFAULT_HOME_BLOCKS };
 }
 
+// Banner 3 slide của trang chủ mới: lưu riêng trường heroSlides trong pages/home.
+export async function fetchHeroSlides() {
+  try {
+    const { doc, getDoc } = sdk.firestore;
+    const snap = await getDoc(doc(db, 'pages', 'home'));
+    if (snap && typeof snap.exists === 'function' && snap.exists()) {
+      return normalizeHeroSlides(snap.data().heroSlides);
+    }
+  } catch (err) {
+    console.warn('[ContentRepository] Firestore fetch hero slides failed, using defaults:', err.message);
+  }
+  return normalizeHeroSlides(null);
+}
+
+export async function saveHeroSlides(slides) {
+  const heroSlides = (Array.isArray(slides) ? slides : []).slice(0, HERO_SLIDE_LIMIT).map(normalizeHeroSlide);
+  if (heroSlides.length === 0) throw new Error('Cần ít nhất 1 slide.');
+  const { doc, setDoc, serverTimestamp } = sdk.firestore;
+  await setDoc(doc(db, 'pages', 'home'), {
+    heroSlides,
+    heroSlidesUpdatedAtIso: new Date().toISOString(),
+    heroSlidesUpdatedAtServer: serverTimestamp()
+  }, { merge: true });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('skinid:hero-slides-updated', { detail: { heroSlides } }));
+  }
+  return heroSlides;
+}
+
 export async function saveHomePageBlocks(blocksData) {
+  // heroSlides có nút lưu riêng; bỏ khỏi đây để bản cũ trong state không ghi đè.
+  const { heroSlides: _ignoredHeroSlides, ...restBlocks } = blocksData || {};
   const payload = {
     ...DEFAULT_HOME_BLOCKS,
-    ...blocksData,
+    ...restBlocks,
     updatedAtIso: new Date().toISOString()
   };
 

@@ -50,6 +50,7 @@ import { BANK_CONFIG } from '../config/bankConfig.js';
 import AdminSidebar from '../features/admin/components/AdminSidebar.jsx';
 import AdminTopbar from '../features/admin/components/AdminTopbar.jsx';
 import AdminImageUploader from '../features/admin/components/AdminImageUploader.jsx';
+import AdminHeroSlidesEditor from '../features/admin/components/AdminHeroSlidesEditor.jsx';
 import AdminSeoInspector from '../features/admin/components/AdminSeoInspector.jsx';
 import AdminActionCenter from '../features/admin/components/AdminActionCenter.jsx';
 import AdminAnalyticsOverview from '../features/admin/components/AdminAnalyticsOverview.jsx';
@@ -4295,15 +4296,18 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* PHẦN 1: QUẢN LÝ BANNER SLIDER */}
+            {/* BANNER TRANG CHỦ MỚI (lưu riêng pages/home.heroSlides) */}
+            <AdminHeroSlidesEditor onNotify={finish} />
+
+            {/* PHẦN 1: QUẢN LÝ BANNER SLIDER (giao diện cũ) */}
             <div className="card-luxury p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
                 <div>
                   <h4 className="font-bold text-sm text-slate-900 tracking-tight">
-                    Danh sách Banner Slider ({homeBlocks.banners?.length || 0})
+                    Banner Slider ảnh lớn – giao diện cũ ({homeBlocks.banners?.length || 0})
                   </h4>
                   <p className="text-xs text-slate-500">
-                    Hiển thị ở slide đầu trang chủ. Tự động chuyển đổi giữa ảnh Desktop và Mobile.
+                    Trang chủ hiện tại không dùng mục này; chỉnh banner ở khung "Banner trang chủ" phía trên.
                   </p>
                 </div>
               </div>

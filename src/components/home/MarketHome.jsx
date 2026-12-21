@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { assetUrl } from '../../assets/index.js';
 import ProductCard from '../../features/catalog/ProductCard.jsx';
 import { useCatalog } from '../../features/catalog/index.js';
+import { fetchHeroSlides } from '../../features/content/services/contentRepository.js';
+import { normalizeHeroSlides } from '../../data/heroSlides.js';
 
 // Lối tắt dưới banner (bố cục kiểu sàn TMĐT). Nhãn ngắn trong vòng tròn, không dùng emoji.
 const SHORTCUTS = [
@@ -39,45 +41,45 @@ const TRUST = [
   ['Tư vấn da miễn phí', 'Soi da AI & chuyên viên']
 ];
 
-// Banner chính: 3 slide tự chuyển, mỗi slide một thương hiệu với 3 ảnh sản phẩm chuyển động.
-const HERO_SLIDES = [
-  {
-    brand: 'rilastil',
-    kicker: 'DƯỢC MỸ PHẨM Ý · RILASTIL',
-    title: 'Chăm da theo cách của bạn',
-    text: 'Giá đã gồm VAT, giao miễn phí toàn quốc, thanh toán khi nhận hàng.',
-    images: ['rilastil-2067', 'rilastil-2103', 'rilastil-1856']
-  },
-  {
-    brand: 'twon',
-    kicker: 'CHĂM SÓC CƠ THỂ · TWON',
-    title: 'Da mịn thơm hương nước hoa',
-    text: 'Sữa tắm, kem body và kem ủ trắng dưỡng sáng da mỗi ngày.',
-    images: ['twon-sua-tam', 'twon-body-lotion', 'twon-kem-u-trang']
-  },
-  {
-    brand: 'dvah',
-    kicker: "NƯỚC HOA 10ML · D'VAH",
-    title: 'Mùi hương riêng, nhỏ gọn mang theo',
-    text: '5 mùi hương an toàn cho da, lưu hương lâu, giao miễn phí.',
-    images: ['dvah-tanmaya', 'dvah-rakta', 'dvah-sarika']
-  }
-];
+// Banner chính: các slide tự chuyển, mỗi slide tối đa 3 ảnh sản phẩm chuyển động.
+// Nội dung chỉnh trong admin (tab CMS), mặc định ở src/data/heroSlides.js.
 const HERO_INTERVAL = 5000;
+const DEFAULT_ACTIVE_SLIDES = normalizeHeroSlides(null);
+
+function useHeroSlides() {
+  const [slides, setSlides] = useState(DEFAULT_ACTIVE_SLIDES);
+  useEffect(() => {
+    let alive = true;
+    const apply = (list) => {
+      const visible = normalizeHeroSlides(list).filter((slide) => slide.active);
+      if (alive && visible.length) setSlides(visible);
+    };
+    fetchHeroSlides().then(apply).catch(() => undefined);
+    const onUpdated = (event) => apply(event.detail?.heroSlides);
+    window.addEventListener('skinid:hero-slides-updated', onUpdated);
+    return () => {
+      alive = false;
+      window.removeEventListener('skinid:hero-slides-updated', onUpdated);
+    };
+  }, []);
+  return slides;
+}
 
 function HeroCarousel({ imageOf }) {
+  const slides = useHeroSlides();
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
+  const current = active < slides.length ? active : 0;
   const reduceMotion = useMemo(
     () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     []
   );
 
   useEffect(() => {
-    if (paused || reduceMotion) return undefined;
-    const timer = setTimeout(() => setActive((i) => (i + 1) % HERO_SLIDES.length), HERO_INTERVAL);
+    if (paused || reduceMotion || slides.length < 2) return undefined;
+    const timer = setTimeout(() => setActive((current + 1) % slides.length), HERO_INTERVAL);
     return () => clearTimeout(timer);
-  }, [active, paused, reduceMotion]);
+  }, [current, paused, reduceMotion, slides.length]);
 
   return (
     <div
@@ -87,22 +89,23 @@ function HeroCarousel({ imageOf }) {
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      {HERO_SLIDES.map((slide, index) => {
-        const isActive = index === active;
+      {slides.map((slide, index) => {
+        const isActive = index === current;
         const Heading = index === 0 ? 'h1' : 'h2';
         return (
           <Link
-            key={slide.brand}
-            to={`/products?brand=${slide.brand}`}
-            className={`mk-hero__main mk-hero__slide mk-hero__slide--${slide.brand}${isActive ? ' is-active' : ''}`}
+            key={slide.id}
+            to={slide.link}
+            className={`mk-hero__main mk-hero__slide${isActive ? ' is-active' : ''}`}
+            style={{ background: slide.bg }}
             aria-hidden={!isActive}
             tabIndex={isActive ? 0 : -1}
           >
             <span className="mk-hero__copy">
-              <span className="mk-hero__kicker">{slide.kicker}</span>
+              {slide.kicker && <span className="mk-hero__kicker">{slide.kicker}</span>}
               <Heading className="mk-hero__title">{slide.title}</Heading>
-              <span className="mk-hero__text">{slide.text}</span>
-              <span className="mk-btn">Mua ngay</span>
+              {slide.text && <span className="mk-hero__text">{slide.text}</span>}
+              <span className="mk-btn">{slide.ctaText}</span>
             </span>
             <span className="mk-hero__art" aria-hidden="true">
               {slide.images.map((id, i) => imageOf(id) && (
@@ -112,19 +115,21 @@ function HeroCarousel({ imageOf }) {
           </Link>
         );
       })}
-      <div className="mk-hero__dots" role="tablist" aria-label="Chọn banner">
-        {HERO_SLIDES.map((slide, index) => (
-          <button
-            key={slide.brand}
-            type="button"
-            role="tab"
-            aria-selected={index === active}
-            aria-label={slide.kicker}
-            className={index === active ? 'is-active' : ''}
-            onClick={() => setActive(index)}
-          />
-        ))}
-      </div>
+      {slides.length > 1 && (
+        <div className="mk-hero__dots" role="tablist" aria-label="Chọn banner">
+          {slides.map((slide, index) => (
+            <button
+              key={slide.id}
+              type="button"
+              role="tab"
+              aria-selected={index === current}
+              aria-label={slide.kicker || slide.title}
+              className={index === current ? 'is-active' : ''}
+              onClick={() => setActive(index)}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
