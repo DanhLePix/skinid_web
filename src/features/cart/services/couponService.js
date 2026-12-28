@@ -1,3 +1,5 @@
+import { readBrandRules, evaluateBrandVoucher } from './voucherBrandRules.js';
+
 /**
  * Danh sách mã voucher hỗ trợ nội bộ SkinID.
  * Điều kiện kiểm tra khớp 100% với hiển thị tại Trang Khuyến Mại.
@@ -42,7 +44,8 @@ export function setRemoteCoupons(remoteVouchers = []) {
       type: v.type === 'percent' || v.type === 'percentage' ? 'percentage' : v.type === 'shipping' ? 'shipping' : 'fixed',
       value: Number(v.discountValue || v.value) || 0,
       minOrder: Number(v.minOrderValue || v.minOrder) || 0,
-      maxDiscount: Number(v.maxDiscount) || 0
+      maxDiscount: Number(v.maxDiscount) || 0,
+      brandRules: readBrandRules(v)
     };
   });
   inMemoryFirestoreCoupons = map;
@@ -67,7 +70,8 @@ export function getDynamicCoupons() {
               type: v.type === 'percent' || v.type === 'percentage' ? 'percentage' : v.type === 'shipping' ? 'shipping' : 'fixed',
               value: Number(v.discountValue || v.value) || 0,
               minOrder: Number(v.minOrderValue || v.minOrder) || 0,
-              maxDiscount: Number(v.maxDiscount) || 0
+              maxDiscount: Number(v.maxDiscount) || 0,
+              brandRules: readBrandRules(v)
             };
           });
           return customMap;
@@ -90,9 +94,10 @@ export function getDynamicCoupons() {
  * @param {string} rawCode - Mã voucher người dùng nhập
  * @param {number} subtotal - Tổng tiền hàng trước giảm
  * @param {number} shippingFee - Phí vận chuyển hiện tại
+ * @param {Array<{brand: string, price: number, quantity: number}>} lines - Dòng giỏ hàng (cho voucher theo thương hiệu)
  * @returns {{ valid: boolean, code?: string, discount?: number, message: string }}
  */
-export function validateCoupon(rawCode, subtotal = 0, shippingFee = 0) {
+export function validateCoupon(rawCode, subtotal = 0, shippingFee = 0, lines = []) {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) {
     return { valid: false, message: 'Vui lòng nhập mã giảm giá.' };
@@ -114,7 +119,17 @@ export function validateCoupon(rawCode, subtotal = 0, shippingFee = 0) {
   }
 
   let discount = 0;
-  if (coupon.type === 'percentage') {
+  if (coupon.type === 'percentage' && coupon.brandRules) {
+    const result = evaluateBrandVoucher({
+      code: coupon.code,
+      rules: coupon.brandRules,
+      lines,
+      percent: coupon.value,
+      maxDiscount: coupon.maxDiscount
+    });
+    if (!result.ok) return { valid: false, message: result.message };
+    discount = result.discount;
+  } else if (coupon.type === 'percentage') {
     discount = Math.round((numericSubtotal * coupon.value) / 100);
     if (coupon.maxDiscount && discount > coupon.maxDiscount) {
       discount = coupon.maxDiscount;

@@ -102,6 +102,19 @@ export default function CheckoutModal() {
     setForm((current) => ({ ...current, [field]: event.target.value }));
   };
 
+  // A discount is priced for one cart: once the cart changes, the applied code is
+  // dropped so the summary never shows a discount the server would refuse
+  // (e.g. NOIBO50 after a second Rilastil is added).
+  const cartSignature = items.map((item) => `${item.productId}:${item.quantity}`).join(',');
+  const appliedForCartRef = useRef('');
+  useEffect(() => {
+    if (!appliedCoupon) return;
+    if (appliedForCartRef.current && appliedForCartRef.current !== cartSignature) {
+      setAppliedCoupon(null);
+      setCouponError('Giỏ hàng đã thay đổi, vui lòng áp dụng lại mã giảm giá.');
+    }
+  }, [appliedCoupon, cartSignature]);
+
   const handleApplyCoupon = async () => {
     setCouponError('');
     // CTKM trên S3 trước (nguồn voucher chính), không có mới dùng voucher web.
@@ -112,11 +125,18 @@ export default function CheckoutModal() {
     } finally {
       setIsCheckingCoupon(false);
     }
-    if (!res) res = validateCoupon(couponCode, subtotal, shippingFee);
+    if (!res) {
+      const lines = items.map((item) => {
+        const product = getProductById(item.productId);
+        return { brand: product?.brand, price: Number(product?.price) || 0, quantity: item.quantity };
+      });
+      res = validateCoupon(couponCode, subtotal, shippingFee, lines);
+    }
     if (!res.valid) {
       setCouponError(res.message);
       return;
     }
+    appliedForCartRef.current = cartSignature;
     setAppliedCoupon(res);
   };
 

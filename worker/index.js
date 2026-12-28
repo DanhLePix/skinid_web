@@ -23,8 +23,26 @@ import { getS3Config } from './app/env.js';
 import { getS3StorefrontProducts } from './services/s3Storefront.js';
 import { resolveS3Voucher } from './services/s3Promotions.js';
 import { handleSepayWebhook } from './services/sepayWebhook.js';
+import { readBrandRules, evaluateBrandVoucher, checkS3VoucherBrandLimits } from '../src/features/cart/services/voucherBrandRules.js';
 
 const bundledProducts = new Map(SERVER_CATALOG.map(product => [product.id, product]));
+const bundledByS3Id = new Map(SERVER_CATALOG.filter(product => product.s3ProductId).map(product => [Number(product.s3ProductId), product]));
+
+// Brand of a cart line for voucher brand limits. Catalog products carry a brand; S3-only
+// products do not, so their S3 group (category) is mapped to the brand that catalog
+// products in the same group have. A group holding several brands maps to none.
+function makeBrandResolver(feed) {
+  const byCategory = new Map();
+  if (feed) {
+    for (const product of SERVER_CATALOG) {
+      const categoryId = Number(feed.get(Number(product.s3ProductId))?.categoryId);
+      if (!product.brand || !categoryId) continue;
+      const known = byCategory.get(categoryId);
+      byCategory.set(categoryId, known === undefined || known === product.brand ? product.brand : null);
+    }
+  }
+  return (brand, categoryId) => brand || byCategory.get(Number(categoryId)) || "";
+}
 
 // S3 links kept on the order: the CTKM matched to the voucher at preorder time (reused
 // when the invoice is made from that preorder, even after the CTKM has ended) and the
@@ -210,6 +228,14 @@ async function createOrder(request, env, user) {
       }
     });
     if (s3Voucher && !s3Voucher.ok) throw new ApiError(400, s3Voucher.code, s3Voucher.message);
+    if (s3Voucher) {
+      const brandOf = makeBrandResolver(feed);
+      const limitCheck = checkS3VoucherBrandLimits({
+        code: couponCode,
+        lines: items.map((item, index) => ({ brand: brandOf(products[index]?.brand, feed?.get(Number(item.s3ProductId))?.categoryId), quantity: item.quantity }))
+      });
+      if (!limitCheck.ok) throw new ApiError(400, limitCheck.code, limitCheck.message);
+    }
   }
 
   if (couponCode && s3Voucher) {
@@ -277,7 +303,20 @@ async function createOrder(request, env, user) {
     const val = Number(promotionDoc.discountValue || promotionDoc.value || 0);
     const maxCap = Number(promotionDoc.maxDiscount || 0);
 
-    if (pType === 'percent' || pType === 'percentage') {
+    // Brand-scoped voucher (e.g. NOIBO50): only lines of the listed brands are
+    // discounted, and brandMaxQuantity caps how many units of a brand the order may hold.
+    const brandRules = readBrandRules(promotionDoc);
+    if (brandRules && (pType === 'percent' || pType === 'percentage')) {
+      const result = evaluateBrandVoucher({
+        code: couponCode,
+        rules: brandRules,
+        lines: items.map((item, index) => ({ brand: products[index]?.brand, price: item.price, quantity: item.quantity })),
+        percent: val,
+        maxDiscount: maxCap
+      });
+      if (!result.ok) throw new ApiError(400, result.code, result.message);
+      discountAmount = result.discount;
+    } else if (pType === 'percent' || pType === 'percentage') {
       discountAmount = Math.round(subtotal * (val / 100));
       if (maxCap > 0) discountAmount = Math.min(discountAmount, maxCap);
     } else if (pType === 'fixed') {
@@ -1323,11 +1362,16 @@ async function checkS3Coupon(env, url) {
     const row = feed?.get(s3Id);
     const price = Number(row?.price ?? bundledProducts.get(line.id)?.price ?? 0);
     const unitPrice = Number.isFinite(price) ? price : 0;
-    return { s3ProductId: s3Id, categoryId: row?.categoryId, lineTotal: unitPrice * line.quantity, quantity: line.quantity, unitPrice };
+    return { s3ProductId: s3Id, categoryId: row?.categoryId, lineTotal: unitPrice * line.quantity, quantity: line.quantity, unitPrice, catalogBrand: (bundledProducts.get(line.id) || bundledByS3Id.get(s3Id))?.brand };
   });
   const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
   const result = await resolveS3Voucher({ env, code, cart: { subtotal, items } });
   if (!result) return { success: true, found: false };
+  if (result.ok) {
+    const brandOf = makeBrandResolver(feed);
+    const limitCheck = checkS3VoucherBrandLimits({ code, lines: items.map(item => ({ brand: brandOf(item.catalogBrand, item.categoryId), quantity: item.quantity })) });
+    if (!limitCheck.ok) return { success: true, found: true, valid: false, code, message: limitCheck.message };
+  }
   return result.ok
     ? { success: true, found: true, valid: true, code, discount: result.discount, subtotal, name: result.promotion.name, message: `Áp dụng thành công mã ${code}!` }
     : { success: true, found: true, valid: false, code, message: result.message };

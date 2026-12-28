@@ -93,6 +93,8 @@ function createWorkerContext(overrides = {}) {
     getS3StorefrontProducts: async () => ({ status: 503, body: { success: false, products: [] } }),
     // No S3 CTKM by default: vouchers come from the web list unless a test overrides this.
     resolveS3Voucher: async () => null,
+    readBrandRules: () => null,
+    checkS3VoucherBrandLimits: () => ({ ok: true }),
     fetchS3Inventory: async () => null,
     findStockShortages: () => [],
     buildRestockLines: () => [],

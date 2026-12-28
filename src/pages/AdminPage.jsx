@@ -813,6 +813,12 @@ function AddMemberModal({ isOpen, onClose, onCreated }) {
   );
 }
 
+const VOUCHER_BRANDS = [
+  { key: 'TWON', label: 'TWON' },
+  { key: 'DVAH', label: "D'VAH" },
+  { key: 'RILASTIL', label: 'Rilastil' }
+];
+
 function VoucherModal({ voucher, onClose, onSaved }) {
   const [form, setForm] = useState(() => ({
     code: voucher?.code || '',
@@ -821,13 +827,27 @@ function VoucherModal({ voucher, onClose, onSaved }) {
     minOrderValue: voucher?.minOrderValue || 500000,
     maxDiscount: voucher?.maxDiscount || 50000,
     description: voucher?.description || '',
-    active: voucher?.active !== false
+    active: voucher?.active !== false,
+    brands: Array.isArray(voucher?.brands) ? voucher.brands : [],
+    brandMaxQuantity: voucher?.brandMaxQuantity && typeof voucher.brandMaxQuantity === 'object' ? voucher.brandMaxQuantity : {}
   }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   if (!voucher) return null;
   const update = (field) => (e) => setForm((curr) => ({ ...curr, [field]: e.target.value }));
+  const toggleBrand = (brand) => setForm((curr) => {
+    const brands = curr.brands.includes(brand) ? curr.brands.filter((b) => b !== brand) : [...curr.brands, brand];
+    const brandMaxQuantity = { ...curr.brandMaxQuantity };
+    if (!brands.includes(brand)) delete brandMaxQuantity[brand];
+    return { ...curr, brands, brandMaxQuantity };
+  });
+  const updateBrandMax = (brand) => (e) => setForm((curr) => {
+    const brandMaxQuantity = { ...curr.brandMaxQuantity };
+    const value = Math.floor(Number(e.target.value));
+    if (value > 0) brandMaxQuantity[brand] = value; else delete brandMaxQuantity[brand];
+    return { ...curr, brandMaxQuantity };
+  });
 
   const submit = async (e) => {
     e.preventDefault();
@@ -890,6 +910,27 @@ function VoucherModal({ voucher, onClose, onSaved }) {
               <label className="block text-xs font-semibold text-slate-700">Mức giảm tối đa (VNĐ)
                 <input type="number" value={form.maxDiscount} onChange={update('maxDiscount')} min="0" className="mt-1 w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm outline-none focus:border-[#E06D81] font-mono" />
               </label>
+            )}
+            {form.type === 'percent' && (
+              <div className="text-xs font-semibold text-slate-700">
+                Chỉ áp dụng cho thương hiệu <span className="font-normal text-slate-400">(bỏ trống = cả đơn)</span>
+                <div className="mt-1 space-y-1.5">
+                  {VOUCHER_BRANDS.map(({ key, label }) => (
+                    <div key={key} className="flex items-center gap-3">
+                      <label className="flex items-center gap-2 font-medium cursor-pointer w-28">
+                        <input type="checkbox" checked={form.brands.includes(key)} onChange={() => toggleBrand(key)} />
+                        {label}
+                      </label>
+                      {form.brands.includes(key) && (
+                        <label className="flex items-center gap-2 font-normal text-slate-500">
+                          Tối đa SP/đơn
+                          <input type="number" min="0" value={form.brandMaxQuantity[key] || ''} onChange={updateBrandMax(key)} placeholder="Không giới hạn" className="w-32 px-2 py-1 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs font-mono outline-none focus:border-[#E06D81]" />
+                        </label>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
             <label className="block text-xs font-semibold text-slate-700">Mô tả / Điều kiện áp dụng
               <input value={form.description} onChange={update('description')} placeholder="Áp dụng cho mọi đơn từ 500k" className="mt-1 w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm outline-none focus:border-[#E06D81]" />
