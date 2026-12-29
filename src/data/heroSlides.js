@@ -2,6 +2,9 @@
 // lưu ở Firestore pages/home.heroSlides; file này là giá trị mặc định khi chưa cấu hình.
 export const HERO_SLIDE_LIMIT = 6;
 export const HERO_IMAGE_LIMIT = 3;
+// Kích thước khuyến nghị (gấp đôi khung hiển thị 1208×316 và 343×406 cho màn hình nét).
+export const HERO_DESKTOP_SIZE = { width: 2416, height: 632 };
+export const HERO_MOBILE_SIZE = { width: 1080, height: 1280 };
 
 export const HERO_BG_PRESETS = [
   ['#FFF2F4', 'Hồng'],
@@ -56,6 +59,13 @@ const safeLink = (value) => {
   return link.startsWith('/') && !link.startsWith('//') ? link : '/products';
 };
 
+// Ảnh banner thiết kế sẵn (admin upload): chỉ nhận https:// hoặc đường dẫn nội bộ.
+const safeImage = (value) => {
+  const url = text(value, 500);
+  if (url.startsWith('https://')) return url;
+  return url.startsWith('/') && !url.startsWith('//') ? url : '';
+};
+
 const safeColor = (value) => (/^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value) : '#FFF2F4');
 
 export function normalizeHeroSlide(slide, index = 0) {
@@ -69,7 +79,10 @@ export function normalizeHeroSlide(slide, index = 0) {
     ctaText: text(slide?.ctaText, 40) || 'Mua ngay',
     link: safeLink(slide?.link),
     bg: safeColor(slide?.bg),
-    images: [...new Set(images)].slice(0, HERO_IMAGE_LIMIT)
+    images: [...new Set(images)].slice(0, HERO_IMAGE_LIMIT),
+    // Có ảnh desktop thì slide hiện nguyên tấm ảnh thay cho chữ + ảnh sản phẩm.
+    desktopImage: safeImage(slide?.desktopImage),
+    mobileImage: safeImage(slide?.mobileImage)
   };
 }
 

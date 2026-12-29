@@ -1377,6 +1377,60 @@ async function checkS3Coupon(env, url) {
     : { success: true, found: true, valid: false, code, message: result.message };
 }
 
+// ========================================================
+// MEDIA (ảnh banner admin upload) — lưu ở Cloudflare KV (binding MEDIA)
+// ========================================================
+const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
+const MEDIA_TYPES = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/avif': 'avif' };
+const MEDIA_KEY_PATTERN = /^banners\/[a-z0-9]+-[a-f0-9]{8}\.(?:webp|jpg|png|avif)$/;
+
+// The declared content type must match the file's own signature, so a renamed
+// HTML/SVG file can never be stored and served back as an "image".
+function sniffImageType(bytes) {
+  const ascii = (start, end) => String.fromCharCode(...bytes.slice(start, end));
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes[0] === 0x89 && ascii(1, 4) === 'PNG') return 'image/png';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+  if (ascii(4, 12) === 'ftypavif' || ascii(4, 12) === 'ftypavis') return 'image/avif';
+  return '';
+}
+
+async function uploadMedia(request, env, user) {
+  assertStaffRole(user, ['admin']);
+  if (!env.MEDIA) throw new ApiError(503, 'media_not_configured', 'Server chưa cấu hình kho lưu ảnh.');
+  const declared = String(request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const ext = MEDIA_TYPES[declared];
+  if (!ext) throw new ApiError(415, 'unsupported_media_type', 'Chỉ nhận ảnh WebP, JPG, PNG hoặc AVIF.');
+  const body = new Uint8Array(await request.arrayBuffer());
+  if (!body.length) throw new ApiError(400, 'empty_file', 'File ảnh trống.');
+  if (body.length > MEDIA_MAX_BYTES) throw new ApiError(413, 'file_too_large', 'Ảnh tối đa 5MB.');
+  if (sniffImageType(body) !== declared) throw new ApiError(415, 'unsupported_media_type', 'File không phải ảnh hợp lệ.');
+  const key = `banners/${Date.now().toString(36)}-${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}.${ext}`;
+  await env.MEDIA.put(key, body, { metadata: { contentType: declared, size: body.length, uploadedBy: String(user.sub || user.user_id || '') } });
+  await logAuditEvent(env, { actor: user, action: 'media.upload', resource: 'media', resourceId: key, details: { size: body.length, contentType: declared }, request }).catch(() => undefined);
+  const origin = new URL(request.url).origin;
+  return json(request, env, { success: true, key, url: `${origin}/api/media/${key}` });
+}
+
+async function serveMedia(request, env, key) {
+  if (!MEDIA_KEY_PATTERN.test(key) || !env.MEDIA) return new Response('Not found', { status: 404 });
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cached = await cache?.match(request);
+  if (cached) return cached;
+  const { value, metadata } = await env.MEDIA.getWithMetadata(key, { type: 'arrayBuffer' });
+  if (!value) return new Response('Not found', { status: 404 });
+  // Keys are never reused, so the file behind a URL never changes.
+  const response = new Response(value, {
+    headers: {
+      'content-type': MEDIA_TYPES[metadata?.contentType] ? metadata.contentType : 'application/octet-stream',
+      'cache-control': 'public, max-age=31536000, immutable',
+      'x-content-type-options': 'nosniff'
+    }
+  });
+  await cache?.put(request, response.clone());
+  return response;
+}
+
 async function handleApi(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   const url = new URL(request.url);
@@ -1391,6 +1445,8 @@ async function handleApi(request, env) {
     }
     return handleSepayWebhook(request, env, { getDocument, runQuery, commitWrites, documentName, encodeFields });
   }
+  const mediaMatch = url.pathname.match(/^\/api\/media\/(.+)$/);
+  if (request.method === 'GET' && mediaMatch) return serveMedia(request, env, decodeURIComponent(mediaMatch[1]));
   if (request.method === 'GET' && url.pathname === '/api/coupons/s3') {
     return json(request, env, await checkS3Coupon(env, url));
   }
@@ -1427,6 +1483,7 @@ async function handleApi(request, env) {
     }
     throw new ApiError(400, 'invalid_service', 'Chỉ hỗ trợ kiểm tra Firebase hoặc S3.');
   }
+  if (request.method === 'POST' && url.pathname === '/api/admin/media') return uploadMedia(request, env, user);
   if (request.method === 'GET' && url.pathname === '/api/orders') return listOrders(request, env, user);
   const paymentStatusMatch = url.pathname.match(/^\/api\/orders\/([A-Za-z0-9_-]{8,64})\/payment-status$/);
   if (request.method === 'GET' && paymentStatusMatch) return getOrderPaymentStatus(request, env, user, paymentStatusMatch[1]);

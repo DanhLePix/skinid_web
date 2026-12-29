@@ -39,6 +39,10 @@ export const previewBackend = createLocalBackend({ seed, storage: typeof window 
 
 export async function previewApiRequest(path, options = {}) {
   const method = options.method || 'GET';
+  // Bản xem giao diện không có kho ảnh: trả ảnh banner mẫu có sẵn để thử luồng upload.
+  if (path === '/admin/media' && method === 'POST') {
+    return { success: true, preview: true, url: '/images/banners/Rilastil_banner.png' };
+  }
   const body = options.body ? JSON.parse(options.body) : {};
   const sdk = previewBackend.sdk.firestore;
   if (path === '/analyze-skin') return { analysis: previewAnalysis, preview: true };

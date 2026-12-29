@@ -91,6 +91,29 @@ function HeroCarousel({ imageOf }) {
       {slides.map((slide, index) => {
         const isActive = index === current;
         const Heading = index === 0 ? 'h1' : 'h2';
+        if (slide.desktopImage) {
+          return (
+            <Link
+              key={slide.id}
+              to={slide.link}
+              className={`mk-hero__slide mk-hero__slide--image${isActive ? ' is-active' : ''}`}
+              aria-hidden={!isActive}
+              tabIndex={isActive ? 0 : -1}
+            >
+              <Heading className="mk-visually-hidden">{slide.title}</Heading>
+              <picture>
+                {slide.mobileImage && <source media="(max-width: 720px)" srcSet={slide.mobileImage} />}
+                <img
+                  src={slide.desktopImage}
+                  alt={slide.title}
+                  loading={index === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={index === 0 ? 'high' : 'auto'}
+                  decoding="async"
+                />
+              </picture>
+            </Link>
+          );
+        }
         return (
           <Link
             key={slide.id}

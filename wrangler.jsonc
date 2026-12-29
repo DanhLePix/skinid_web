@@ -25,6 +25,10 @@
       "/quan-ly-tai-khoan"
     ]
   },
+  // Ảnh banner admin upload (worker/index.js: uploadMedia / serveMedia).
+  "kv_namespaces": [
+    { "binding": "MEDIA", "id": "030af78eb7534799b40061a4c516d468" }
+  ],
   "observability": {
     "enabled": true
   },

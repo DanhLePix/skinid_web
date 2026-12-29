@@ -131,6 +131,11 @@
 @keyframes mk-hero-rise { to { opacity: 1; transform: none; } }
 @keyframes mk-hero-in { from { opacity: 0; transform: translateY(30px) scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes mk-hero-bob { 0%, 100% { opacity: 1; transform: translateY(0) rotate(0); } 50% { opacity: 1; transform: translateY(-10px) rotate(-2deg); } }
+/* Slide dùng ảnh thiết kế sẵn: ảnh phủ kín khung, cắt đều hai bên khi khung khác tỉ lệ. */
+.mk-hero__slide--image { position: relative; display: block; aspect-ratio: 2416 / 632; border-radius: var(--mk-radius); overflow: hidden; background: #f5f3f0; }
+.mk-hero__slide--image picture, .mk-hero__slide--image img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.mk-hero__slide--image img { object-fit: cover; object-position: center; }
+.mk-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .mk-hero__dots { position: absolute; left: 40px; bottom: 16px; display: flex; gap: 8px; z-index: 3; }
 .mk-hero__dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: rgba(40, 35, 38, .22); cursor: pointer; transition: width .3s ease, background .3s ease; }
 .mk-hero__dots button.is-active { width: 24px; background: var(--mk-cta); }
@@ -262,6 +267,7 @@
   .mk-hero__main img { width: 120px; height: 120px; }
   .mk-hero__title { font-size: 28px; }
   .mk-hero__slide { padding-bottom: 36px; }
+  .mk-hero__slide--image { padding-bottom: 0; aspect-ratio: 1080 / 1280; }
   .mk-hero__art { width: 130px; height: 150px; }
   .mk-hero__float--0 { width: 90px; height: 120px; left: 20px; top: 10px; }
   .mk-hero__float--1, .mk-hero__float--2 { width: 60px; height: 80px; top: 60px; }
