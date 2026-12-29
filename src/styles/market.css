@@ -139,7 +139,7 @@
   .mk-hero__slide .mk-hero__copy > *, .mk-hero__float { opacity: 1; transform: none; }
   .mk-hero__slide.is-active .mk-hero__copy > *, .mk-hero__slide.is-active .mk-hero__float { animation: none; }
 }
-.mk-shortcuts { background: #fff; border-radius: var(--mk-radius); padding: 18px 12px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.mk-shortcuts { background: #fff; border-radius: var(--mk-radius); padding: 18px 12px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .mk-shortcut { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; text-align: center; color: var(--mk-ink); text-decoration: none; }
 .mk-shortcut span { width: 52px; height: 52px; border-radius: 50%; background: var(--mk-blush); color: var(--mk-rose-dark); display: flex; align-items: center; justify-content: center; font-family: var(--mk-display); font-weight: 800; font-size: 15px; }
 .mk-shortcut:hover span { background: #FFE3E9; }

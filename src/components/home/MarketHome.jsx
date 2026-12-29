@@ -10,7 +10,6 @@ import { normalizeHeroSlides } from '../../data/heroSlides.js';
 const SHORTCUTS = [
   ['NEW', 'Còn hàng', '/products?stock=in'],
   ['ALL', 'Tất cả', '/products'],
-  ['AI', 'Soi da AI', '/skin-analysis'],
   ['M', 'Da mụn', '/products?benefit=tri-mun-kiem-dau'],
   ['H₂O', 'Cấp ẩm', '/products?benefit=cap-am-chuyen-sau'],
   ['SPF', 'Chống nắng', '/products?step=sunscreen'],
