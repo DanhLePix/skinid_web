@@ -162,13 +162,6 @@ export default function MarketHome() {
     <div className="mk-container mk-home">
       <section className="mk-hero" aria-label="Nổi bật">
         <HeroCarousel imageOf={imageOf} />
-        <div className="mk-hero__side">
-          <Link to="/skin-analysis" className="mk-hero__tile mk-hero__tile--dark"><small>MIỄN PHÍ</small><strong>Soi da AI 3 góc</strong><span>Gợi ý routine phù hợp làn da</span></Link>
-          <Link to="/products?brand=dvah" className="mk-hero__tile mk-hero__tile--light">
-            {imageOf('dvah-tanmaya') && <img src={imageOf('dvah-tanmaya')} alt="" />}
-            <span><small>NƯỚC HOA</small><strong>D'VAH 10ml</strong><span>5 mùi hương, giao miễn phí</span></span>
-          </Link>
-        </div>
       </section>
 
       <nav className="mk-shortcuts" aria-label="Lối tắt">
