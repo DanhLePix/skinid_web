@@ -4,6 +4,9 @@ import {
   fetchVietnamWards,
   vietnamProvinces
 } from '../../../shared/services/vietnamAddressService.js';
+import SearchableSelect from '../../../shared/ui/SearchableSelect.jsx';
+
+const provinceOptions = vietnamProvinces.map((province) => ({ value: String(province.code), label: province.name }));
 
 function formFromUser(user) {
   const shipping = user?.shippingAddress || {};
@@ -25,6 +28,7 @@ export default function ProfileIdentityForm({ user, isSaving, onSave, onDirtyCha
   const [form, setForm] = useState(() => formFromUser(user));
   const [baseline, setBaseline] = useState(() => JSON.stringify(formFromUser(user)));
   const [wards, setWards] = useState([]);
+  const wardOptions = useMemo(() => wards.map((ward) => ({ value: String(ward.code), label: ward.name })), [wards]);
   const [isLoadingWards, setIsLoadingWards] = useState(false);
   const [message, setMessage] = useState(null);
 
@@ -163,35 +167,30 @@ export default function ProfileIdentityForm({ user, isSaving, onSave, onDirtyCha
           <div className="sm:col-span-2">
             <label>Địa chỉ nhận hàng mặc định</label>
             <div className="profile-address-grid">
-              <select
+              <SearchableSelect
                 id="prof-province"
+                ariaLabel="Tỉnh hoặc thành phố"
+                placeholder="Gõ để tìm tỉnh/thành"
+                options={provinceOptions}
                 value={form.provinceCode}
-                onChange={(event) => {
+                onChange={(provinceCode) => {
                   setMessage(null);
-                  setForm((current) => ({ ...current, provinceCode: event.target.value, wardCode: '' }));
+                  setForm((current) => (current.provinceCode === provinceCode ? current : { ...current, provinceCode, wardCode: '' }));
                 }}
-                aria-label="Tỉnh hoặc thành phố"
-              >
-                <option value="">Chọn tỉnh/thành</option>
-                {vietnamProvinces.map((province) => (
-                  <option key={province.code} value={province.code}>{province.name}</option>
-                ))}
-              </select>
+              />
 
-              <select
+              <SearchableSelect
                 id="prof-ward"
+                ariaLabel="Phường hoặc xã"
+                placeholder={isLoadingWards ? 'Đang tải phường/xã…' : form.provinceCode ? 'Gõ để tìm phường/xã' : 'Chọn tỉnh/thành trước'}
+                options={wardOptions}
                 value={form.wardCode}
-                onChange={update('wardCode')}
-                aria-label="Phường hoặc xã"
+                onChange={(wardCode) => {
+                  setMessage(null);
+                  setForm((current) => ({ ...current, wardCode }));
+                }}
                 disabled={!form.provinceCode || isLoadingWards}
-              >
-                <option value="">
-                  {isLoadingWards ? 'Đang tải phường/xã…' : form.provinceCode ? 'Chọn phường/xã' : 'Chọn tỉnh/thành trước'}
-                </option>
-                {wards.map((ward) => (
-                  <option key={ward.code} value={ward.code}>{ward.name}</option>
-                ))}
-              </select>
+              />
 
               <input
                 type="text"

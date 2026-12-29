@@ -14,6 +14,9 @@ import { BANK_CONFIG } from '../../../config/bankConfig.js';
 import { getProductById } from '../../catalog/index.js';
 import { assetUrl } from '../../../assets/index.js';
 import VietQrPaymentModal from './VietQrPaymentModal.jsx';
+import SearchableSelect from '../../../shared/ui/SearchableSelect.jsx';
+
+const provinceOptions = vietnamProvinces.map((province) => ({ value: String(province.code), label: province.name }));
 import OrderSuccessModal from './OrderSuccessModal.jsx';
 import './CheckoutModal.css';
 
@@ -40,6 +43,7 @@ export default function CheckoutModal() {
   } = useCart();
   const [form, setForm] = useState(() => formFromUser(user));
   const [wards, setWards] = useState([]);
+  const wardOptions = useMemo(() => wards.map((ward) => ({ value: String(ward.code), label: ward.name })), [wards]);
   const [isLoadingWards, setIsLoadingWards] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -270,35 +274,32 @@ export default function CheckoutModal() {
                   </label>
                   <label>
                     <span>Tỉnh / Thành phố *</span>
-                    <select
+                    <SearchableSelect
                       required
+                      ariaLabel="Tỉnh hoặc thành phố"
+                      placeholder="Gõ để tìm tỉnh/thành"
+                      options={provinceOptions}
                       value={form.provinceCode}
-                      onChange={(event) => {
+                      onChange={(provinceCode) => {
                         setError('');
-                        setForm((current) => ({ ...current, provinceCode: event.target.value, wardCode: '' }));
+                        setForm((current) => (current.provinceCode === provinceCode ? current : { ...current, provinceCode, wardCode: '' }));
                       }}
-                    >
-                      <option value="">Chọn tỉnh/thành</option>
-                      {vietnamProvinces.map((province) => (
-                        <option key={province.code} value={province.code}>{province.name}</option>
-                      ))}
-                    </select>
+                    />
                   </label>
                   <label>
                     <span>Phường / Xã *</span>
-                    <select
+                    <SearchableSelect
                       required
+                      ariaLabel="Phường hoặc xã"
+                      placeholder={isLoadingWards ? 'Đang tải phường/xã…' : form.provinceCode ? 'Gõ để tìm phường/xã' : 'Chọn tỉnh/thành trước'}
+                      options={wardOptions}
                       value={form.wardCode}
-                      onChange={update('wardCode')}
+                      onChange={(wardCode) => {
+                        setError('');
+                        setForm((current) => ({ ...current, wardCode }));
+                      }}
                       disabled={!form.provinceCode || isLoadingWards}
-                    >
-                      <option value="">
-                        {isLoadingWards ? 'Đang tải phường/xã…' : form.provinceCode ? 'Chọn phường/xã' : 'Chọn tỉnh/thành trước'}
-                      </option>
-                      {wards.map((ward) => (
-                        <option key={ward.code} value={ward.code}>{ward.name}</option>
-                      ))}
-                    </select>
+                    />
                   </label>
                   <label className="react-checkout-wide">
                     <span>Địa chỉ chi tiết *</span>

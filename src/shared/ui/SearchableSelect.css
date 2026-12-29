@@ -1,0 +1,81 @@
+.searchable-select {
+  position: relative;
+  width: 100%;
+}
+
+.searchable-select .searchable-select-input {
+  width: 100%;
+  padding-right: 40px !important;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.searchable-select.is-open .searchable-select-input {
+  cursor: text;
+}
+
+.searchable-select .searchable-select-input:disabled {
+  cursor: not-allowed;
+}
+
+.searchable-select-chevron {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2363575b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E") no-repeat center / 16px 16px;
+  transition: transform 160ms ease;
+}
+
+.searchable-select.is-open .searchable-select-chevron {
+  transform: rotate(180deg);
+}
+
+.searchable-select.is-disabled .searchable-select-chevron {
+  opacity: 0.45;
+}
+
+.searchable-select-list {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #ede4e8;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(52, 35, 41, 0.14);
+}
+
+.searchable-select-list li {
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: #282326;
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.searchable-select-list li.is-active {
+  background: #fbeef1;
+}
+
+.searchable-select-list li.is-selected {
+  color: #c8526b;
+  font-weight: 700;
+}
+
+.searchable-select-list li.searchable-select-empty {
+  color: #8a7f83;
+  cursor: default;
+  background: none;
+}
