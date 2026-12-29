@@ -90,12 +90,18 @@ function isFirestoreConfigured(env) {
   return Boolean(env.FIREBASE_PROJECT_ID && env.FIREBASE_CLIENT_EMAIL && isValidFirebasePrivateKey(env.FIREBASE_PRIVATE_KEY));
 }
 
-async function createOrder(request, env, user) {
+async function createOrder(request, env, user, ctx) {
   const hasFirestore = isFirestoreConfigured(env);
   if (!hasFirestore && !env.IS_LOCAL_DEV) {
     requiredFirebaseEnv(env);
   }
   const payload = await request.json().catch(() => { throw new ApiError(400, 'invalid_json', 'Dữ liệu gửi lên không hợp lệ.'); });
+  // Stock is read from S3 while the catalog/feed lookups below run, instead of after them.
+  const s3Config = getS3Config(env);
+  const inventoryRequest = s3Config.enabled
+    ? getOrRefreshToken(s3Config, fetch).then(token => fetchS3Inventory({ token, config: s3Config }))
+    : null;
+  inventoryRequest?.catch(() => undefined);
   const requestedItems = Array.isArray(payload.items) ? payload.items : [];
   if (!requestedItems.length || requestedItems.length > 50) throw new ApiError(400, 'invalid_cart', 'Giỏ hàng không hợp lệ.');
 
@@ -183,11 +189,9 @@ async function createOrder(request, env, user) {
   // time, so an oversold order is only discovered when it is delivered — after the
   // customer has already paid. This check is skipped when S3 is disabled or its inventory
   // cannot be read: an outage must never block checkout, it only removes the guard.
-  const s3Config = getS3Config(env);
-  if (s3Config.enabled) {
+  if (inventoryRequest) {
     try {
-      const inventoryToken = await getOrRefreshToken(s3Config, fetch);
-      const inventory = await fetchS3Inventory({ token: inventoryToken, config: s3Config });
+      const inventory = await inventoryRequest;
       const shortages = findStockShortages(
         items.map(item => ({ YS_ProductID: item.s3ProductId, QuantitySold: item.quantity })),
         inventory
@@ -423,9 +427,12 @@ async function createOrder(request, env, user) {
     devOrdersStore.set(orderId, order);
   }
 
-  // Resilient fail-safe synchronization to S3 POS
+  // Sync to S3 POS after the customer already has their answer: the order is saved, and the
+  // S3 round trips (login, customer, catalog, preorder) take several seconds. A failure stays
+  // 's3SyncStatus: pending' on the order and staff resend it from admin, as before.
   let s3SyncStatus = 'pending';
-  if (typeof syncOrderToS3 === 'function') {
+  const syncToS3 = async () => {
+    if (typeof syncOrderToS3 !== 'function') return;
     try {
       const s3Result = await syncOrderToS3({ orderId, order, env, timeoutMs: 20000 });
       s3SyncStatus = s3Result.s3SyncStatus || 'pending';
@@ -443,14 +450,18 @@ async function createOrder(request, env, user) {
     } catch (err) {
       console.warn('[Worker S3 Sync Exception]', err.message);
     }
-  }
+  };
+  if (ctx?.waitUntil) ctx.waitUntil(syncToS3());
+  else await syncToS3();
 
   // Instant real-time alert via Telegram
   try {
     if (typeof sendTelegramOrderNotification === 'function') {
-      sendTelegramOrderNotification({ orderId, order, env }).catch(err => {
+      const notification = sendTelegramOrderNotification({ orderId, order, env }).catch(err => {
         console.warn('[Worker Telegram Sync Exception]', err.message);
       });
+      // Without waitUntil the runtime may cancel the request once the response is sent.
+      ctx?.waitUntil?.(notification);
     }
   } catch (err) {
     console.warn('[Worker Telegram Dispatch Error]', err.message);
@@ -1431,7 +1442,7 @@ async function serveMedia(request, env, key) {
   return response;
 }
 
-async function handleApi(request, env) {
+async function handleApi(request, env, ctx) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname === '/api/health') return json(request, env, { success: true, service: 'skinid-api', status: 'ok' });
@@ -1487,7 +1498,7 @@ async function handleApi(request, env) {
   if (request.method === 'GET' && url.pathname === '/api/orders') return listOrders(request, env, user);
   const paymentStatusMatch = url.pathname.match(/^\/api\/orders\/([A-Za-z0-9_-]{8,64})\/payment-status$/);
   if (request.method === 'GET' && paymentStatusMatch) return getOrderPaymentStatus(request, env, user, paymentStatusMatch[1]);
-  if (request.method === 'POST' && url.pathname === '/api/orders') return createOrder(request, env, user);
+  if (request.method === 'POST' && url.pathname === '/api/orders') return createOrder(request, env, user, ctx);
   const s3ResyncMatch = url.pathname.match(/^\/api\/admin\/orders\/([^/]+)\/resync-s3$/);
   if (request.method === 'POST' && s3ResyncMatch) return resyncOrderToS3(request, env, user, decodeURIComponent(s3ResyncMatch[1]));
   const invoiceRetryMatch = url.pathname.match(/^\/api\/admin\/orders\/([^/]+)\/issue-invoice$/);
@@ -1864,10 +1875,10 @@ function generateSitemapXml(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
-      if (url.pathname.startsWith('/api/')) return await handleApi(request, env);
+      if (url.pathname.startsWith('/api/')) return await handleApi(request, env, ctx);
       if (url.pathname === '/sitemap.xml') return generateSitemapXml(request, env);
       if (url.pathname === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /profile\nDisallow: /__preview\nDisallow: /api/\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
       const response = await env.ASSETS.fetch(request);
