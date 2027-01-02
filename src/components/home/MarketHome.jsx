@@ -96,7 +96,7 @@ function HeroCarousel({ imageOf }) {
             <Link
               key={slide.id}
               to={slide.link}
-              className={`mk-hero__slide mk-hero__slide--image${isActive ? ' is-active' : ''}`}
+              className={`mk-hero__slide mk-hero__slide--image${slide.imageFit === 'full' ? ' mk-hero__slide--full' : ''}${isActive ? ' is-active' : ''}`}
               aria-hidden={!isActive}
               tabIndex={isActive ? 0 : -1}
             >

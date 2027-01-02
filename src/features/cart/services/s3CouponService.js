@@ -8,13 +8,15 @@ import { publicApiGet } from '../../../infrastructure/http/apiClient.js';
  * (hay không gọi được) để dùng danh sách voucher web như cũ.
  * Server tính lại khi đặt hàng nên số này chỉ để hiển thị.
  */
-export async function validateS3Coupon(rawCode, items = []) {
+// phone: số nhận hàng — mã mở bằng bình luận Facebook (SKINID50) cần để đối chiếu.
+export async function validateS3Coupon(rawCode, items = [], phone = '') {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) return null;
   const lines = items
     .map(item => `${encodeURIComponent(item.productId)}:${Math.max(1, Math.trunc(Number(item.quantity) || 1))}`)
     .join(',');
-  const body = await publicApiGet(`/coupons/s3?code=${encodeURIComponent(code)}&items=${lines}`);
+  const phoneParam = phone ? `&phone=${encodeURIComponent(String(phone).replace(/[\s.-]/g, ''))}` : '';
+  const body = await publicApiGet(`/coupons/s3?code=${encodeURIComponent(code)}&items=${lines}${phoneParam}`);
   if (!body?.found) return null;
   if (!body.valid) return { valid: false, message: body.message || 'Mã giảm giá không áp dụng được cho đơn hàng này.' };
   return {

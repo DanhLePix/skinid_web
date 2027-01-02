@@ -135,6 +135,10 @@
 .mk-hero__slide--image { position: relative; display: block; aspect-ratio: 2416 / 632; border-radius: var(--mk-radius); overflow: hidden; background: #f5f3f0; }
 .mk-hero__slide--image picture, .mk-hero__slide--image img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .mk-hero__slide--image img { object-fit: cover; object-position: center; }
+/* Slide "hiện đủ ảnh": khung theo tỉ lệ thật của banner (2400×1030), ảnh không bị cắt. Các slide
+   khác trong cùng ô lưới giãn theo chiều cao này; phần dư của ảnh (nếu có) lấp bằng màu đỏ nền banner. */
+.mk-hero__slide--image.mk-hero__slide--full { aspect-ratio: auto; display: flex; align-items: center; background: #a3111a; }
+.mk-hero__slide--full picture, .mk-hero__slide--full img { position: static; width: 100%; height: auto; }
 .mk-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .mk-hero__dots { position: absolute; left: 40px; bottom: 16px; display: flex; gap: 8px; z-index: 3; }
 .mk-hero__dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: rgba(40, 35, 38, .22); cursor: pointer; transition: width .3s ease, background .3s ease; }
@@ -268,6 +272,7 @@
   .mk-hero__title { font-size: 28px; }
   .mk-hero__slide { padding-bottom: 36px; }
   .mk-hero__slide--image { padding-bottom: 0; aspect-ratio: 1080 / 1280; }
+  .mk-hero__slide--image.mk-hero__slide--full { aspect-ratio: auto; }
   .mk-hero__art { width: 130px; height: 150px; }
   .mk-hero__float--0 { width: 90px; height: 120px; left: 20px; top: 10px; }
   .mk-hero__float--1, .mk-hero__float--2 { width: 60px; height: 80px; top: 60px; }

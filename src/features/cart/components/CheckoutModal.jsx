@@ -125,7 +125,7 @@ export default function CheckoutModal() {
     setIsCheckingCoupon(true);
     let res;
     try {
-      res = await validateS3Coupon(couponCode, items);
+      res = await validateS3Coupon(couponCode, items, form.phone);
     } finally {
       setIsCheckingCoupon(false);
     }

@@ -23,6 +23,7 @@ import { getS3Config } from './app/env.js';
 import { getS3StorefrontProducts } from './services/s3Storefront.js';
 import { resolveS3Voucher } from './services/s3Promotions.js';
 import { handleSepayWebhook } from './services/sepayWebhook.js';
+import { getSocialVoucher, evaluateSocialVoucher } from './services/socialVoucher.js';
 import { readBrandRules, evaluateBrandVoucher, checkS3VoucherBrandLimits } from '../src/features/cart/services/voucherBrandRules.js';
 
 const bundledProducts = new Map(SERVER_CATALOG.map(product => [product.id, product]));
@@ -88,6 +89,27 @@ const devOrdersStore = new Map();
 
 function isFirestoreConfigured(env) {
   return Boolean(env.FIREBASE_PROJECT_ID && env.FIREBASE_CLIENT_EMAIL && isValidFirebasePrivateKey(env.FIREBASE_PRIVATE_KEY));
+}
+
+// Social voucher (SKINID50): "first order" = no earlier non-cancelled web order for this
+// phone or this account. Orders store the phone as typed (spaces removed), so both the
+// 0xxx and +84xxx spellings are checked.
+async function hasPreviousWebOrder(env, { phone, userId }) {
+  if (!isFirestoreConfigured(env)) return false;
+  const filters = [];
+  if (phone) {
+    for (const variant of new Set([phone, `+84${phone.slice(1)}`])) filters.push(['customer.phone', variant]);
+  }
+  if (userId) filters.push(['userId', userId]);
+  for (const [fieldPath, value] of filters) {
+    const rows = await runQuery(env, {
+      from: [{ collectionId: 'orders' }],
+      where: { fieldFilter: { field: { fieldPath }, op: 'EQUAL', value: { stringValue: value } } },
+      limit: 20
+    });
+    if (rows.some(row => row.status !== 'cancelled')) return true;
+  }
+  return false;
 }
 
 async function createOrder(request, env, user, ctx) {
@@ -221,7 +243,19 @@ async function createOrder(request, env, user, ctx) {
   // Vouchers live on S3 POS as CTKM (shop decision, 2026-11-30): a code matching a
   // usable CTKM is priced by S3's rules; otherwise the web voucher list is checked.
   let s3Voucher = null;
-  if (couponCode) {
+  // Voucher mở bằng bình luận Facebook (SKINID50): kiểm tra ở web, không qua CTKM S3.
+  const socialVoucher = typeof getSocialVoucher === 'function' ? getSocialVoucher(couponCode) : null;
+  if (socialVoucher) {
+    const result = await evaluateSocialVoucher({
+      env,
+      code: couponCode,
+      phone: customerPhone,
+      items: items.map(item => ({ unitPrice: item.price, quantity: item.quantity })),
+      hasPreviousOrder: phone => hasPreviousWebOrder(env, { phone, userId: user.sub })
+    });
+    if (!result.ok) throw new ApiError(400, result.code, result.message);
+    discountAmount = result.discount;
+  } else if (couponCode) {
     const feed = await loadS3Feed();
     s3Voucher = await resolveS3Voucher({
       env,
@@ -253,7 +287,7 @@ async function createOrder(request, env, user, ctx) {
         if (unitDiscount > 0) item.s3PromotionUnitDiscount = unitDiscount;
       });
     }
-  } else if (couponCode) {
+  } else if (couponCode && !socialVoucher) {
     if (hasFirestore) {
       try {
         promotionDoc = await getDocument(env, `promotions/${couponCode}`);
@@ -371,6 +405,7 @@ async function createOrder(request, env, user, ctx) {
     subtotal,
     discountAmount,
     couponCode: couponCode || null,
+    ...(socialVoucher ? { couponName: socialVoucher.name, couponSource: 'facebook_comment' } : {}),
     // The CTKM the voucher came from: the preorder sends its ID (PromotionIDs).
     ...(s3Voucher ? {
       s3PromotionId: s3Voucher.promotion.id,
@@ -1367,6 +1402,25 @@ async function checkS3Coupon(env, url) {
     return { id: decodeURIComponent(id || '').trim().slice(0, 160), quantity: Math.min(20, Math.max(1, Math.floor(Number(qty) || 1))) };
   }).filter(line => line.id);
   const { status, body } = await getS3StorefrontProducts({ env });
+  const social = typeof getSocialVoucher === 'function' ? getSocialVoucher(code) : null;
+  if (social) {
+    const cartItems = lines.map(line => {
+      const s3Id = Number(/^s3-(\d+)$/.exec(line.id)?.[1] || bundledProducts.get(line.id)?.s3ProductId || 0);
+      const row = status === 200 ? body.products.find(product => product.s3ProductId === s3Id) : null;
+      return { unitPrice: Number(row?.price ?? bundledProducts.get(line.id)?.price ?? 0) || 0, quantity: line.quantity };
+    });
+    const subtotal = cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+    const result = await evaluateSocialVoucher({
+      env,
+      code,
+      phone: url.searchParams.get('phone'),
+      items: cartItems,
+      hasPreviousOrder: phone => hasPreviousWebOrder(env, { phone })
+    });
+    return result.ok
+      ? { success: true, found: true, valid: true, code, discount: result.discount, subtotal, name: social.name, message: `Áp dụng thành công mã ${code}: giảm 50% cho 1 sản phẩm!` }
+      : { success: true, found: true, valid: false, code, message: result.message };
+  }
   const feed = status === 200 ? new Map(body.products.map(row => [row.s3ProductId, row])) : null;
   const items = lines.map(line => {
     const s3Id = Number(/^s3-(\d+)$/.exec(line.id)?.[1] || bundledProducts.get(line.id)?.s3ProductId || 0);

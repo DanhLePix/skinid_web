@@ -1,3 +1,7 @@
+// new URL(..., import.meta.url): Vite đóng gói ảnh khi build, Node (test) vẫn nạp được file này.
+const triAnDesktop = new URL('../assets/images/banners/tri-an-cuoi-nam-2400.webp', import.meta.url).pathname;
+const triAnMobile = new URL('../assets/images/banners/tri-an-cuoi-nam-1200.webp', import.meta.url).pathname;
+
 // Banner chính trang chủ (3 slide tự chuyển). Admin chỉnh trong tab CMS,
 // lưu ở Firestore pages/home.heroSlides; file này là giá trị mặc định khi chưa cấu hình.
 export const HERO_SLIDE_LIMIT = 6;
@@ -16,6 +20,21 @@ export const HERO_BG_PRESETS = [
 ];
 
 export const DEFAULT_HERO_SLIDES = [
+  {
+    id: 'hero_tri_an_cuoi_nam',
+    active: true,
+    kicker: 'FIELDMAN GROUP × SKINID',
+    title: 'Tri ân cuối năm: bình luận SKINID50 giảm 50% 1 sản phẩm cho đơn đầu tiên',
+    text: 'Bình luận số điện thoại dưới bài viết trên Fanpage SkinID, like bài viết và follow fanpage để dùng mã SKINID50.',
+    ctaText: 'Mua ngay',
+    link: '/products',
+    bg: '#FFF2F4',
+    images: [],
+    desktopImage: triAnDesktop,
+    mobileImage: triAnMobile,
+    // Ảnh 2400×1030 khác tỉ lệ khung banner: hiện đủ, không cắt chữ.
+    imageFit: 'full'
+  },
   {
     id: 'hero_rilastil',
     active: true,
@@ -82,7 +101,9 @@ export function normalizeHeroSlide(slide, index = 0) {
     images: [...new Set(images)].slice(0, HERO_IMAGE_LIMIT),
     // Có ảnh desktop thì slide hiện nguyên tấm ảnh thay cho chữ + ảnh sản phẩm.
     desktopImage: safeImage(slide?.desktopImage),
-    mobileImage: safeImage(slide?.mobileImage)
+    mobileImage: safeImage(slide?.mobileImage),
+    // 'full': hiện trọn ảnh theo tỉ lệ thật (banner khác tỉ lệ khuyến nghị); 'cover': cắt vừa khung.
+    imageFit: slide?.imageFit === 'full' ? 'full' : 'cover'
   };
 }
 

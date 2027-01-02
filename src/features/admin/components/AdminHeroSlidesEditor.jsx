@@ -27,7 +27,8 @@ const newSlide = () => ({
   bg: '#FFF2F4',
   images: [],
   desktopImage: '',
-  mobileImage: ''
+  mobileImage: '',
+  imageFit: 'cover'
 });
 
 // Một ô upload ảnh banner: chọn file → nén WebP → upload → lưu link vào slide.
@@ -273,6 +274,14 @@ export default function AdminHeroSlidesEditor({ onNotify }) {
                       onChange={(url) => update(index, { mobileImage: url })}
                     />
                   </div>
+                  <label className="flex items-center gap-2 text-[12px] text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={slide.imageFit === 'full'}
+                      onChange={(e) => update(index, { imageFit: e.target.checked ? 'full' : 'cover' })}
+                    />
+                    Hiện đủ ảnh, không cắt (cho ảnh khác tỉ lệ khuyến nghị; khung banner cao theo ảnh)
+                  </label>
                 </div>
                 {Array.from({ length: HERO_IMAGE_LIMIT }, (_, slot) => (
                   <div key={slot} className={slot === 0 ? 'sm:col-span-2' : ''}>
