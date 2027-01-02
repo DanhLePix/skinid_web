@@ -24,6 +24,7 @@ import { getS3StorefrontProducts } from './services/s3Storefront.js';
 import { resolveS3Voucher } from './services/s3Promotions.js';
 import { handleSepayWebhook } from './services/sepayWebhook.js';
 import { getSocialVoucher, evaluateSocialVoucher } from './services/socialVoucher.js';
+import { issueEInvoiceForOrder, eInvoiceOrderFields } from './services/s3EInvoice.js';
 import { readBrandRules, evaluateBrandVoucher, checkS3VoucherBrandLimits } from '../src/features/cart/services/voucherBrandRules.js';
 
 const bundledProducts = new Map(SERVER_CATALOG.map(product => [product.id, product]));
@@ -538,6 +539,13 @@ async function resyncOrderToS3(request, env, user, orderId) {
   return json(request, env, { success: s3Result.success === true, orderId, s3Result, message: s3Result.error || (s3Result.skipped ? 'S3 chưa được bật trên server.' : undefined) }, s3Result.success ? 200 : s3Result.s3SyncStatus === 'needs_review' ? 409 : 503);
 }
 
+// Hoá đơn điện tử tự động (S3_EINVOICE_MODE) ngay sau khi hoá đơn bán lưu thành công.
+async function autoEInvoiceFields(env, orderId, order, invoiceResult) {
+  if (typeof issueEInvoiceForOrder !== 'function' || !invoiceResult?.success) return {};
+  const result = await issueEInvoiceForOrder({ orderId, order, invoiceResult, env });
+  return eInvoiceOrderFields(result);
+}
+
 async function reissueInvoiceForOrder(request, env, user, orderId) {
   assertStaffRole(user, ['super_admin', 'admin']);
   const hasFirestore = isFirestoreConfigured(env);
@@ -569,7 +577,8 @@ async function reissueInvoiceForOrder(request, env, user, orderId) {
       s3InvoiceStatus: 'issued',
       s3InvoicedAt: result.issuedAt || new Date().toISOString(),
       ...(result.s3InvoiceRequestId ? { s3InvoiceRequestId: result.s3InvoiceRequestId } : {}),
-      ...s3LinkFields(result)
+      ...s3LinkFields(result),
+      ...(await autoEInvoiceFields(env, orderId, order, result))
     } : result.skipped ? { s3InvoiceStatus: 'disabled' } : {
       s3InvoiceStatus: result.s3InvoiceStatus || 'needs_review',
       s3InvoiceError: result.error || 'Không rõ kết quả S3'
@@ -848,6 +857,7 @@ async function transitionOrderStatus(request, env, user, orderId) {
         updateFields.s3InvoiceRequestId = res.s3InvoiceRequestId;
         updateFields.s3InvoicedAt = res.issuedAt || new Date().toISOString();
         Object.assign(updateFields, s3LinkFields(res));
+        Object.assign(updateFields, await autoEInvoiceFields(env, orderId, { ...order, ...updateFields }, res));
       } else if (res.skipped) {
         updateFields.s3InvoiceStatus = 'disabled';
       } else {

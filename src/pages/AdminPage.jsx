@@ -3886,6 +3886,21 @@ export default function AdminPage() {
                                     : 'Hoá đơn: xuất khi hoàn tất'}
                                 </span>
                               ) : null}
+                              {order.s3EInvoiceStatus === 'issued' || order.s3EInvoiceStatus === 'draft' ? (
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-bold text-[10px] shadow-2xs ${order.s3EInvoiceStatus === 'issued' ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-violet-50 text-violet-700 border-violet-200/80'}`}
+                                  title={order.s3EInvoiceLookupCode ? `Mã tra cứu: ${order.s3EInvoiceLookupCode}` : undefined}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full ${order.s3EInvoiceStatus === 'issued' ? 'bg-emerald-500' : 'bg-violet-500'}`}></span>
+                                  {order.s3EInvoiceStatus === 'issued' ? 'HĐĐT: đã phát hành' : 'HĐĐT: bản nháp'}
+                                  {order.s3EInvoiceNumber && order.s3EInvoiceNumber !== '0' ? ` #${order.s3EInvoiceNumber}` : ''}
+                                </span>
+                              ) : order.s3EInvoiceStatus === 'needs_review' ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 font-bold text-[10px] shadow-2xs" title={order.s3EInvoiceError}>
+                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                  HĐĐT: cần xuất tay trên S3
+                                </span>
+                              ) : null}
                               {order.s3RestockRequired && (
                                 <span
                                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-50 text-orange-800 border border-orange-200/80 font-bold text-[10px] shadow-2xs"
