@@ -4,7 +4,7 @@ import { syncOrderToS3 as sendToPos, issueInvoiceToS3 as sendInvoiceToPos } from
 
 // Durable dispatch record prevents concurrent/repeated POS order creation.
 // Unknown outcomes stay blocked for reconciliation; a timeout is not proof of failure.
-export async function dispatchS3({ orderId, order, env, timeoutMs, send = sendToPos, store }) {
+export async function dispatchS3({ orderId, order, env, timeoutMs, send = sendToPos, store, force = false }) {
   if (!getS3Config(env).enabled) return { success: false, skipped: true, s3SyncStatus: 'disabled' };
   if (!orderId) throw new Error('Thiếu mã đơn hàng.');
   if (!store) requiredFirebaseEnv(env);
@@ -21,7 +21,9 @@ export async function dispatchS3({ orderId, order, env, timeoutMs, send = sendTo
   };
   const previous = await db.get();
   if (previous?.state === 'completed') return { success: true, alreadySynced: true, s3SyncStatus: 'synced', s3OrderId: previous.s3OrderId };
-  if (['processing', 'needs_review'].includes(previous?.state)) return { success: false, s3SyncStatus: 'needs_review', error: 'Đơn đang gửi hoặc chưa rõ kết quả POS. Cần đối soát trước khi gửi lại.' };
+  // force (admin "Đồng bộ lại"): resending is safe because S3 dedupes by RequestId and a
+  // duplicate is now checked with Order/Check before it counts as synced.
+  if (!force && ['processing', 'needs_review'].includes(previous?.state)) return { success: false, s3SyncStatus: 'needs_review', error: 'Đơn đang gửi hoặc chưa rõ kết quả POS. Cần đối soát trước khi gửi lại.' };
   const record = { orderId, state: 'processing', attempts: Number(previous?.attempts || 0) + 1, updatedAt: new Date() };
   try { await db.put(record, previous?._updateTime); }
   catch { return { success: false, s3SyncStatus: 'pending', error: 'Đơn đã được tiến trình khác tiếp nhận hoặc chưa thể ghi nhật ký đồng bộ.' }; }

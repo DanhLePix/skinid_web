@@ -328,6 +328,26 @@ export function preOrderRequestId(orderId) {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
+ * API 5.10 Order/Check: what S3 did with a RequestId. "Error" means S3 kept the RequestId
+ * but created nothing, so the same RequestId can never succeed again (every resend is
+ * answered "trùng requestId"). Returns "Success" | "Error" | null (unknown).
+ */
+export async function fetchS3RequestStatus({ token, config = {}, requestId, fetchFn = fetch }) {
+  const baseUrl = (config?.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
+  try {
+    const response = await fetchFn(`${baseUrl}/Vision/Order/Check/${encodeURIComponent(requestId)}`, {
+      method: 'GET',
+      headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/json' }
+    });
+    if (!response?.ok) return null;
+    const data = await response.json().catch(() => null);
+    return data?.Status === 'Success' || data?.Status === 'Error' ? data.Status : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Find the S3 promotion (CTKM) whose Code equals the web voucher code.
  * Endpoint: GET /Vision/Promotions/GetPromotionCanApplyToday (API 5.6, v1.5.2).
  *
@@ -1209,7 +1229,12 @@ export async function syncOrderToS3({ orderId, order, env = {}, timeoutMs = 4000
     const payload = mapOrderToS3Payload(normalizedOrder, config, customerId, vatRates, promotion);
     const baseUrl = (config.baseUrl || 'https://m.es3.vn').replace(/\/+$/, '');
     const postUrl = `${baseUrl}/Vision/AddNewPreOrder/v2`;
+    // A RequestId S3 failed on is burnt (see fetchS3RequestStatus); later attempts use a suffix.
+    const firstAttempt = Math.max(0, Math.floor(Number(normalizedOrder.s3RequestAttempt) || 0));
+    const attemptFields = attempt => (attempt ? { s3RequestAttempt: attempt } : {});
 
+    for (let attempt = firstAttempt; attempt < firstAttempt + 3; attempt += 1) {
+    payload.RequestId = attempt ? `${preOrderRequestId(normalizedOrder.id)}-r${attempt}` : preOrderRequestId(normalizedOrder.id);
     controller.signal.throwIfAborted();
     dispatched = true;
     const response = await timedFetch(postUrl, {
@@ -1237,6 +1262,7 @@ export async function syncOrderToS3({ orderId, order, env = {}, timeoutMs = 4000
           ? { s3OrderId: String(returnedId) }
           : { s3OrderIdUnknown: true }),
         s3RequestId: String(payload.RequestId),
+        ...attemptFields(attempt),
         ...promotionFields,
         s3CustomerId: customerId || undefined,
         s3SyncStatus: 'synced',
@@ -1249,9 +1275,13 @@ export async function syncOrderToS3({ orderId, order, env = {}, timeoutMs = 4000
     // RequestId is derived from the order id, so "Lỗi trùng requestId" proves this exact
     // preorder already exists on S3. Treating it as ambiguous would strand the order.
     if (response.ok && isDuplicateRequestId(responseData)) {
+      // S3 also says "trùng" for a RequestId it failed on and never created: send again
+      // under the next RequestId instead of marking a missing preorder as synced.
+      if (await fetchS3RequestStatus({ token, config, requestId: payload.RequestId, fetchFn: timedFetch }) === 'Error') continue;
       return {
         success: true,
         alreadySynced: true,
+        ...attemptFields(attempt),
         ...promotionFields,
         s3OrderId: String(payload.RequestId),
         s3CustomerId: customerId || undefined,
@@ -1263,11 +1293,32 @@ export async function syncOrderToS3({ orderId, order, env = {}, timeoutMs = 4000
 
     console.warn(`[S3 Sync Warning] Order #${normalizedOrder.id} failed to sync to S3:`, errorMsg);
 
+    // S3 confirms it created nothing: a plain failure the next attempt may resend (new
+    // RequestId), not an unknown outcome that locks the order for manual reconciliation.
+    if (await fetchS3RequestStatus({ token, config, requestId: payload.RequestId, fetchFn: timedFetch }) === 'Error') {
+      return {
+        success: false,
+        s3SyncStatus: 'pending',
+        needsReview: false,
+        s3RequestAttempt: attempt + 1,
+        error: `S3 không tạo được đơn đặt hàng: ${errorMsg}`
+      };
+    }
+
     return {
       success: false,
       s3SyncStatus: 'needs_review',
       needsReview: true,
       error: errorMsg,
+    };
+    }
+
+    return {
+      success: false,
+      s3SyncStatus: 'pending',
+      needsReview: false,
+      s3RequestAttempt: firstAttempt + 3,
+      error: 'S3 báo lỗi ở mọi mã yêu cầu đã thử, chưa tạo được đơn đặt hàng.'
     };
   } catch (error) {
     const isTimeout = error.name === 'AbortError' || error.message?.includes('aborted');

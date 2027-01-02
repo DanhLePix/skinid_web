@@ -49,7 +49,7 @@ function makeBrandResolver(feed) {
 // S3 links kept on the order: the CTKM matched to the voucher at preorder time (reused
 // when the invoice is made from that preorder, even after the CTKM has ended) and the
 // S3 preorder / invoice ids.
-const S3_LINK_FIELDS = ['s3PromotionId', 's3PromotionName', 's3PromotionMinimum', 's3PromotionMissing', 's3PreOrderId', 's3InvoiceId'];
+const S3_LINK_FIELDS = ['s3RequestAttempt', 's3PromotionId', 's3PromotionName', 's3PromotionMinimum', 's3PromotionMissing', 's3PreOrderId', 's3InvoiceId'];
 function s3LinkFields(result = {}) {
   return Object.fromEntries(S3_LINK_FIELDS.filter(key => result[key] !== undefined && result[key] !== null).map(key => [key, result[key]]));
 }
@@ -518,7 +518,7 @@ async function resyncOrderToS3(request, env, user, orderId) {
   if (!order) throw new ApiError(404, 'order_not_found', 'Không tìm thấy đơn hàng.');
   if (order.s3SyncStatus === 'synced') return json(request, env, { success: true, orderId, alreadySynced: true });
 
-  const s3Result = await syncOrderToS3({ orderId, order, env, timeoutMs: 8000 });
+  const s3Result = await syncOrderToS3({ orderId, order, env, timeoutMs: 8000, force: true });
   const s3Fields = {
     s3SyncStatus: s3Result.s3SyncStatus || (s3Result.success ? 'synced' : 'pending'),
     ...(s3Result.s3OrderId ? { s3OrderId: s3Result.s3OrderId } : {}),
